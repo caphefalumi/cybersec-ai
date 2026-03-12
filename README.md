@@ -3,7 +3,6 @@
 [![Jupyter Notebook](https://img.shields.io/badge/Jupyter-Notebook-orange)](https://jupyter.org/)
 [![Machine Learning](https://img.shields.io/badge/Machine-Learning-red)](https://scikit-learn.org/)
 [![Deep Learning](https://img.shields.io/badge/TensorFlow-Keras-purple)](https://keras.io/)
-[![XGBoost](https://img.shields.io/badge-XGBoost-green)](https://xgboost.readthedocs.io/)
 
 # Fraud & Phishing Detection System
 
@@ -151,15 +150,7 @@ print(classification_report(y_test, predictions))
 | **F1-Score** | Harmonic mean of Precision and Recall |
 | **ROC-AUC** | Area under the ROC curve - measures ranking quality |
 
-## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
 
 ## License
 
@@ -170,12 +161,3 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - PhiUSIIL Phishing URL Dataset
 - IEEE-CIS Fraud Detection Dataset
 - Various open-source phishing email datasets
-
-## Contact
-
-For questions or suggestions, please open an issue on GitHub.
-
----
-
-**Course:** COS30049 - Computing Technology Innovation Project  
-**Institution:** Swinburne University of Technology
