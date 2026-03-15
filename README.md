@@ -238,4 +238,4 @@ jupyter notebook llm-all.ipynb
 - Howard, A. and others (2019). "IEEE-CIS Fraud Detection." Kaggle.
 - Machine Learning Group - ULB (2018). "Credit Card Fraud Detection." Kaggle.
 - Eint Sandi Aung and Hayato Yamana (2022). "Segmentation-based Phishing URL Detection." Github.
-Prasad, A., & Chandra, S. (2023). "PhiUSIIL: A diverse security profile empowered phishing URL detection framework based on similarity index and incremental learning." Kaggle.
+- Prasad, A., & Chandra, S. (2023). "PhiUSIIL: A diverse security profile empowered phishing URL detection framework based on similarity index and incremental learning." Kaggle.
