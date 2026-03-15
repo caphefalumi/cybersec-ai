@@ -1,3 +1,9 @@
+[![Python Version](https://img.shields.io/badge/python-3.8%2B-blue)](https://www.python.org/)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Jupyter Notebook](https://img.shields.io/badge/Jupyter-Notebook-orange)](https://jupyter.org/)
+[![Machine Learning](https://img.shields.io/badge/Machine-Learning-red)](https://scikit-learn.org/)
+[![Deep Learning](https://img.shields.io/badge/PyTorch-Deep%20Learning-purple)](https://pytorch.org/)
+
 # AI-Driven Fraud Detection System
 
 **COS30049 - Computing Technology Innovation Project**
