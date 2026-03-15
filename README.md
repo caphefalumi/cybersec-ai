@@ -1,14 +1,22 @@
-[![Python Version](https://img.shields.io/badge/python-3.8%2B-blue)](https://www.python.org/)
-[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Jupyter Notebook](https://img.shields.io/badge/Jupyter-Notebook-orange)](https://jupyter.org/)
-[![Machine Learning](https://img.shields.io/badge/Machine-Learning-red)](https://scikit-learn.org/)
-[![Deep Learning](https://img.shields.io/badge/TensorFlow-Keras-purple)](https://keras.io/)
+# AI-Driven Fraud Detection System
 
-# Fraud & Phishing Detection System
+**COS30049 - Computing Technology Innovation Project**
 
-A comprehensive machine learning project for detecting fraudulent activities including phishing URLs, phishing emails, credit card fraud, and SMS fraud. Built as part of COS30049 - Computing Technology Innovation Project.
+---
 
-## Overview
+## Team Members
+
+| Name | Student ID | Email |
+|------|------------|-------|
+| Dang Duy Toan | 105508402 | 105508402@student.swin.edu.au |
+| Vo Ngoc Nam | 105551859 | 105551859@student.swin.edu.au |
+| Ho Quoc Khanh | 105544477 | 105544477@student.swin.edu.au |
+| Phan Le Minh Hieu | 105543377 | 105543377@student.swin.edu.au |
+| Lam An Thinh | 105551859 | 105551859@student.swin.edu.au |
+
+---
+
+## Project Overview
 
 This project implements multiple machine learning models to detect various types of fraud in real-world scenarios:
 
@@ -17,45 +25,131 @@ This project implements multiple machine learning models to detect various types
 - **Credit Card Fraud Detection** - Detects fraudulent credit card transactions
 - **SMS Fraud Detection** - Identifies fraudulent SMS messages
 
-## Features
-
-- Multi-model approach with Random Forest, XGBoost, and deep learning classifiers
-- Comprehensive feature engineering from raw data sources
-- Extensive evaluation metrics including Accuracy, Precision, Recall, F1-Score, and ROC-AUC
-- Visualization of model performance through confusion matrices and ROC curves
-- Pre-processed datasets included for immediate experimentation
+---
 
 ## Project Structure
 
 ```
 .
-├── data/                           # Datasets
-│   ├── PhishingDataset1.zip       # Phishing URL dataset
-│   ├── Phishing_Email.csv.zip     # Phishing email dataset
-│   ├── creditcard.csv.zip         # Credit card transactions
-│   ├── SMS_Fraud.zip              # SMS fraud dataset
-│   └── ieee-fraud-detection.zip   # IEEE fraud detection dataset
+├── data/                                    # Datasets (managed by Git LFS)
+│   ├── PhiUSIIL_Phishing_URL_Dataset.csv   # Phishing URL dataset
+│   ├── balanced.csv                         # Balanced URL dataset
+│   ├── imbalanced.csv                       # Imbalanced URL dataset
+│   ├── Phishing_Email.csv                   # Phishing email dataset
+│   ├── CEAS_08.csv                          # Email corpus
+│   ├── Enron.csv                            # Email corpus
+│   ├── Ling.csv                             # Email corpus
+│   ├── Nazario.csv                          # Email corpus
+│   ├── Nazario_5.csv                        # Email corpus
+│   ├── Nigerian_Fraud.csv                   # Email corpus
+│   ├── Nigerian_5.csv                       # Email corpus
+│   ├── SpamAssasin.csv                      # Email corpus
+│   ├── creditcard.csv                       # Credit card transactions
+│   ├── train_transaction.csv                # IEEE-CIS train transactions
+│   ├── test_transaction.csv                 # IEEE-CIS test transactions
+│   ├── train_identity.csv                   # IEEE-CIS train identity
+│   ├── test_identity.csv                    # IEEE-CIS test identity
+│   ├── scam_data.csv                        # SMS fraud dataset
+│   └── sample_submission.csv                # Sample submission
 │
-├── notebooks/                      # Jupyter notebooks
-│   ├── PhiUSIILPhisingURLbenchmark.ipynb   # URL detection benchmark
-│   ├── phishing-mail-1.ipynb               # Email detection Part 1
-│   ├── phishing-mail-2.ipynb               # Email detection Part 2
-│   ├── credit-card-1.ipynb                  # Credit card fraud Part 1
-│   ├── credit-card-2.ipynb                 # Credit card fraud Part 2
-│   └── PhishDatasetBenchmark.ipynb         # Additional benchmarks
+├── PhiUSIILPhisingURLbenchmark.ipynb        # URL detection benchmark
+├── PhishDatasetBenchmark.ipynb              # Additional URL benchmarks
+├── phishing-mail-1.ipynb                    # Email detection Part 1
+├── phishing-mail-2.ipynb                    # Email detection Part 2
+├── credit-card-1.ipynb                      # Credit card fraud Part 1
+├── credit-card-2.ipynb                      # Credit card fraud Part 2
+├── llm-sms.ipynb                            # SMS fraud detection (DistilBERT)
+├── llm-all.ipynb                            # Multi-domain fraud detection (DistilBERT)
 │
-├── README.md                       # This file
-└── LICENSE                         # MIT License
+├── .gitattributes                           # Git LFS configuration
+├── .gitignore                              # Git ignore rules
+├── requirements.txt                         # Python dependencies
+└── README.md                               # This file
 ```
+
+---
 
 ## Datasets
 
-| Dataset | Description | Samples |
-|---------|-------------|---------|
-| PhiUSIIL Phishing URL | Pre-computed features from URLs | ~235,000 |
-| Phishing Email | Email text and metadata | ~186,000 |
-| Credit Card | Transaction records | ~284,000 |
-| SMS Fraud | SMS messages with labels | ~6,000 |
+### Data Sources
+
+| Dataset | Description | File |
+|---------|-------------|------|
+| PhiUSIIL Phishing URL | Pre-computed features from URLs (228,722 samples) | PhiUSIIL_Phishing_URL_Dataset.csv |
+| Phishing Email | Email text and metadata | Phishing_Email.csv |
+| Credit Card | Transaction records (284,807 samples) | creditcard.csv |
+| IEEE-CIS Fraud | Large-scale transaction + identity tables | train_transaction.csv, train_identity.csv |
+| SMS Fraud | SMS messages with labels (~2,389 samples) | scam_data.csv |
+| Email Corpora | CEAS_08, Enron, Ling, Nazario, Nigerian_Fraud, SpamAssassin | Multiple CSV files |
+
+### Dataset Statistics
+
+| Task | Training Samples | Validation/Test Samples |
+|------|------------------|-------------------------|
+| Email Phishing Detection | 4,594 | 87,287 |
+| SMS Phishing Detection | 3,582 | 2,389 |
+| URLs Phishing Detection | 7,073 | 228,722 |
+
+**Total evaluated samples across all tasks:** 318,398
+
+---
+
+## Machine Learning Models
+
+### Models Used
+
+| Model | Use Case |
+|-------|----------|
+| **Random Forest** | Structured fraud detection (URL features, credit card transactions) |
+| **XGBoost** | Credit card fraud detection with class imbalance handling |
+| **Logistic Regression** | Baseline model with TF-IDF features |
+| **DistilBERT** | Text-based phishing detection (email, SMS, URL text) |
+
+### Model Selection Criteria
+
+- Compatibility with data type (structured vs. textual)
+- Ability to detect nonlinear patterns
+- Robustness to imbalanced datasets
+- Computational efficiency
+
+---
+
+## Model Performance
+
+### DistilBERT Overall Performance (All Tasks Combined)
+
+| Metric | Score |
+|--------|-------|
+| **Accuracy** | 0.99 |
+| **Precision** | 0.98 |
+| **Recall** | 0.97 |
+| **F1-Score** | 0.97 |
+
+### Per-Task Performance
+
+| Task | Accuracy | Precision | Recall | F1-Score |
+|------|----------|-----------|--------|----------|
+| Email Phishing Detection | ~0.99 | ~0.98 | ~0.97 | ~0.97 |
+| SMS Phishing Detection | ~0.99 | ~0.98 | ~0.97 | ~0.97 |
+| URL Phishing Detection | ~1.00 | ~0.99 | ~0.99 | ~0.99 |
+
+### Tree-Based Models Performance
+
+**Phishing URL Detection:**
+
+| Model | Accuracy | Precision | Recall | F1-Score |
+|-------|----------|-----------|--------|----------|
+| Random Forest | ~97.5% | ~97% | ~97% | ~97% |
+| XGBoost | ~98.0% | ~98% | ~97% | ~97% |
+
+**Phishing Email Detection:**
+
+| Model | Accuracy | Precision | Recall | F1-Score |
+|-------|----------|-----------|--------|----------|
+| Random Forest | ~95% | ~94% | ~95% | ~94% |
+| XGBoost | ~96% | ~95% | ~96% | ~95% |
+
+---
 
 ## Installation
 
@@ -65,80 +159,49 @@ git clone https://github.com/yourusername/assignment-hcmc1_1.git
 cd assignment-hcmc1_1
 ```
 
-2. Create and activate a virtual environment:
-```bash
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-```
-
-3. Install dependencies:
+2. Install dependencies:
 ```bash
 pip install -r requirements.txt
 ```
+
+---
 
 ## Requirements
 
 - Python 3.8+
 - Jupyter Notebook
-- NumPy
-- Pandas
-- Scikit-learn
-- XGBoost
-- TensorFlow/Keras
-- Matplotlib
-- Seaborn
+- pandas
+- numpy
+- scikit-learn
+- xgboost
+- matplotlib
+- transformers
+- torch
+
+---
 
 ## Usage
 
-Open any notebook in the `notebooks/` directory to explore the models:
+Open any Jupyter notebook to explore the models:
 
 ```bash
-jupyter notebook notebooks/PhiUSIILPhisingURLbenchmark.ipynb
+# URL Detection
+jupyter notebook PhiUSIILPhishingURLbenchmark.ipynb
+
+# Email Detection
+jupyter notebook phishing-mail-1.ipynb
+
+# Credit Card Fraud
+jupyter notebook credit-card-1.ipynb
+
+# SMS/Text-based Detection (DistilBERT)
+jupyter notebook llm-sms.ipynb
+
+# Multi-domain Detection
+jupyter notebook llm-all.ipynb
 ```
 
-### Quick Start Example
-
-```python
-import pandas as pd
-from sklearn.model_selection import train_test_split
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import accuracy_score, classification_report
-
-# Load data
-data = pd.read_csv('data/Phishing_Email.csv')
-
-# Prepare features and labels
-X = data.drop('label', axis=1)
-y = data['label']
-
-# Split data
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
-
-# Train model
-model = RandomForestClassifier(n_estimators=100, random_state=42)
-model.fit(X_train, y_train)
-
-# Evaluate
-predictions = model.predict(X_test)
-print(f"Accuracy: {accuracy_score(y_test, predictions):.4f}")
-print(classification_report(y_test, predictions))
-```
-
-## Model Performance
-
-### Phishing URL Detection (PhiUSIIL Dataset)
-
-| Model | Accuracy | Precision | Recall | F1-Score | ROC-AUC |
-|-------|----------|-----------|--------|----------|---------|
-| Random Forest | ~97.5% | ~97% | ~97% | ~97% | ~99% |
-| XGBoost | ~98.0% | ~98% | ~97% | ~97% | ~99% |
-
-### Phishing Email Detection
-
-| Model | Accuracy | Precision | Recall | F1-Score | ROC-AUC |
-|-------|----------|-----------|--------|----------|---------|
-| Random Forest | ~95%+ | ~94% | ~95% | ~94% | ~98% |
-| XGBoost | ~96%+ | ~95% | ~96% | ~95% | ~99% |
+---
 
 ## Evaluation Metrics
 
@@ -148,16 +211,23 @@ print(classification_report(y_test, predictions))
 | **Precision** | Of all positive predictions, how many are truly positive |
 | **Recall** | Of all actual positives, how many were detected |
 | **F1-Score** | Harmonic mean of Precision and Recall |
-| **ROC-AUC** | Area under the ROC curve - measures ranking quality |
+| **ROC-AUC** | Area under the ROC curve |
 
+---
 
+## Key Features
 
-## License
+- **Multi-model approach**: Random Forest, XGBoost, Logistic Regression, and DistilBERT
+- **Comprehensive feature engineering**: TF-IDF for text, handcrafted URL features, transaction feature processing
+- **Class imbalance handling**: scale_pos_weight (XGBoost), upsampling, class weights
+- **Cross-domain learning**: Unified text representation for email, SMS, and URL text
+- **Extensive evaluation**: Confusion matrices, ROC curves, per-task metrics
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+---
 
-## Acknowledgments
+## References
 
-- PhiUSIIL Phishing URL Dataset
-- IEEE-CIS Fraud Detection Dataset
-- Various open-source phishing email datasets
+- Anonymous (2023). "Phishing Email Curated Datasets." Zenodo.
+- Elnahas (no date). "Phishing Email Detection using SVM & RFC." Kaggle.
+- Howard, A. and others (2019). "IEEE-CIS Fraud Detection." Kaggle.
+- Machine Learning Group - ULB (2018). "Credit Card Fraud Detection." Kaggle.
