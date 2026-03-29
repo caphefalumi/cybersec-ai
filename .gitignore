@@ -50,9 +50,13 @@ apps/worker/.dev.vars        # local secrets — never commit
 *.pt
 *.pth
 *.onnx
-models/*.pkl
-models/*.joblib
-/results/
+*.safetensors
+*.bin
+models/
+results/
+checkpoints/
+runs/
+wandb/
 
 # Data files (keep sample CSVs but ignore large datasets)
 data/*.csv
