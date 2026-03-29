@@ -1,0 +1,17 @@
+name = "cybersec-history-worker"
+main = "src/index.js"
+compatibility_date = "2024-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+# ── D1 Database binding ───────────────────────────────────────────────────────
+# After running `npx wrangler d1 create cybersec-history`, paste the
+# database_id from the output below.
+[[d1_databases]]
+binding = "DB"
+database_name = "cybersec-history"
+database_id = "REPLACE_WITH_YOUR_DATABASE_ID"
+
+# ── Local dev ─────────────────────────────────────────────────────────────────
+[dev]
+port = 8787
+local_protocol = "http"
