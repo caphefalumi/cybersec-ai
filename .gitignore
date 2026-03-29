@@ -58,13 +58,14 @@ checkpoints/
 runs/
 wandb/
 
-# Data files (keep sample CSVs but ignore large datasets)
-data/*.csv
-!data/sample_*.csv
+# ── Datasets (large, do not commit) ──────────────────────────────────────────
+data/
 
-# Prediction history (runtime file, not source)
-data/prediction_history.json
-apps/backend/data/prediction_history.json
+# ── IDE / tool config (local only) ───────────────────────────────────────────
+.kiro/
+.opencode/
+
+# (datasets are ignored via data/ above)
 
 # ── Logs ──────────────────────────────────────────────────────────────────────
 *.log
