@@ -1,10 +1,10 @@
 [![Python Version](https://img.shields.io/badge/python-3.8%2B-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Jupyter Notebook](https://img.shields.io/badge/Jupyter-Notebook-orange)](https://jupyter.org/)
-[![Machine Learning](https://img.shields.io/badge/Machine-Learning-red)](https://scikit-learn.org/)
-[![Deep Learning](https://img.shields.io/badge/PyTorch-Deep%20Learning-purple)](https://pytorch.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.104-009688)](https://fastapi.tiangolo.com/)
+[![React](https://img.shields.io/badge/React-19-61DAFB)](https://react.dev/)
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020)](https://workers.cloudflare.com/)
 
-# AI-Driven Fraud Detection System
+# AI-Driven Cybersecurity Web Application
 
 **COS30049 - Computing Technology Innovation Project**
 
@@ -24,12 +24,23 @@
 
 ## Project Overview
 
-This project implements multiple machine learning models to detect various types of fraud in real-world scenarios:
+A full-stack web application that uses machine learning models to detect cybersecurity threats in real time:
 
-- **Phishing URL Detection** - Identifies malicious URLs that attempt to impersonate legitimate websites
+- **Phishing URL Detection** - Identifies malicious URLs impersonating legitimate websites
 - **Phishing Email Detection** - Classifies emails as legitimate or phishing attempts
 - **Credit Card Fraud Detection** - Detects fraudulent credit card transactions
 - **SMS Fraud Detection** - Identifies fraudulent SMS messages
+
+---
+
+## Architecture
+
+```
+apps/
+├── web/          # React 19 + Vite + Tailwind CSS (frontend)
+├── backend/      # FastAPI + ML models (Python API)
+└── worker/       # Cloudflare Worker + D1 (prediction history)
+```
 
 ---
 
@@ -37,158 +48,203 @@ This project implements multiple machine learning models to detect various types
 
 ```
 .
-├── data/                                    # Datasets (managed by Git LFS)
-│   ├── PhiUSIIL_Phishing_URL_Dataset.csv   # Phishing URL dataset
-│   ├── balanced.csv                         # Balanced URL dataset
-│   ├── imbalanced.csv                       # Imbalanced URL dataset
-│   ├── Phishing_Email.csv                   # Phishing email dataset
-│   ├── CEAS_08.csv                          # Email corpus
-│   ├── Enron.csv                            # Email corpus
-│   ├── Ling.csv                             # Email corpus
-│   ├── Nazario.csv                          # Email corpus
-│   ├── Nazario_5.csv                        # Email corpus
-│   ├── Nigerian_Fraud.csv                   # Email corpus
-│   ├── Nigerian_5.csv                       # Email corpus
-│   ├── SpamAssasin.csv                      # Email corpus
-│   ├── creditcard.csv                       # Credit card transactions
-│   ├── train_transaction.csv                # IEEE-CIS train transactions
-│   ├── test_transaction.csv                 # IEEE-CIS test transactions
-│   ├── train_identity.csv                   # IEEE-CIS train identity
-│   ├── test_identity.csv                    # IEEE-CIS test identity
-│   ├── scam_data.csv                        # SMS fraud dataset
-│   └── sample_submission.csv                # Sample submission
+├── apps/
+│   ├── web/                        # Frontend (React + Vite)
+│   │   ├── src/
+│   │   │   ├── components/         # Reusable UI components
+│   │   │   │   ├── charts/         # Chart.js chart components
+│   │   │   │   ├── CSVUploadForm.jsx
+│   │   │   │   ├── TextInputForm.jsx
+│   │   │   │   ├── URLInputForm.jsx
+│   │   │   │   ├── PredictionResult.jsx
+│   │   │   │   ├── ModelMetrics.jsx
+│   │   │   │   ├── ExportButton.jsx
+│   │   │   │   └── Navigation.jsx
+│   │   │   ├── pages/              # Route-level pages
+│   │   │   │   ├── HomePage.jsx
+│   │   │   │   ├── UploadPage.jsx
+│   │   │   │   ├── TextPage.jsx
+│   │   │   │   ├── URLPage.jsx
+│   │   │   │   └── HistoryPage.jsx
+│   │   │   └── services/
+│   │   │       └── api.js          # Axios API client
+│   │   ├── package.json
+│   │   └── vite.config.js
+│   │
+│   ├── backend/                    # Python API (FastAPI)
+│   │   ├── app/
+│   │   │   ├── main.py             # App entry, middleware, CORS, rate limiting
+│   │   │   ├── routers/            # upload, predict, history routers
+│   │   │   ├── services/
+│   │   │   │   ├── model_loader.py     # ML model loading & caching
+│   │   │   │   ├── prediction.py       # Prediction logic
+│   │   │   │   ├── preprocessing.py    # Feature engineering
+│   │   │   │   ├── validation.py       # Input validation
+│   │   │   │   └── history_client.py   # History worker client
+│   │   │   └── models/
+│   │   │       └── prediction.py       # Pydantic schemas
+│   │   └── requirements.txt
+│   │
+│   └── worker/                     # Cloudflare Worker (D1 history store)
+│       ├── src/index.js            # Worker fetch handler
+│       ├── schema.sql              # D1 table definitions
+│       └── wrangler.toml           # Wrangler config
 │
-├── PhiUSIILPhisingURLbenchmark.ipynb        # URL detection benchmark
-├── PhishDatasetBenchmark.ipynb              # Additional URL benchmarks
-├── phishing-mail-1.ipynb                    # Email detection Part 1
-├── phishing-mail-2.ipynb                    # Email detection Part 2
-├── credit-card-1.ipynb                      # Credit card fraud Part 1
-├── credit-card-2.ipynb                      # Credit card fraud Part 2
-├── llm-sms.ipynb                            # SMS fraud detection (DistilBERT)
-├── llm-all.ipynb                            # Multi-domain fraud detection (DistilBERT)
-│
-├── .gitattributes                           # Git LFS configuration
-├── .gitignore                              # Git ignore rules
-├── requirements.txt                         # Python dependencies
-└── README.md                               # This file
+├── data/                           # Datasets (Git LFS)
+├── *.ipynb                         # ML training notebooks
+└── README.md
 ```
 
 ---
 
-## Datasets
+## Tech Stack
 
-### Data Sources
+| Layer | Technology |
+|-------|-----------|
+| Frontend | React 19, Vite, Tailwind CSS v4, Chart.js, React Router v7 |
+| Backend | FastAPI 0.104, Uvicorn, scikit-learn, XGBoost, Transformers (DistilBERT) |
+| History Store | Cloudflare Worker, D1 (SQLite), Wrangler |
+| HTTP Client | Axios |
 
-| Dataset | Description | File |
-|---------|-------------|------|
-| PhiUSIIL Phishing URL | Pre-computed features from URLs (228,722 samples) | PhiUSIIL_Phishing_URL_Dataset.csv |
-| Phishing Email | Email text and metadata | Phishing_Email.csv |
-| Credit Card | Transaction records (284,807 samples) | creditcard.csv |
-| IEEE-CIS Fraud | Large-scale transaction + identity tables | train_transaction.csv, train_identity.csv |
-| SMS Fraud | SMS messages with labels (~2,389 samples) | scam_data.csv |
-| Email Corpora | CEAS_08, Enron, Ling, Nazario, Nigerian_Fraud, SpamAssassin | Multiple CSV files |
+---
 
-### Dataset Statistics
+## Getting Started
 
-| Task | Training Samples | Validation/Test Samples |
-|------|------------------|-------------------------|
-| Email Phishing Detection | 4,594 | 87,287 |
-| SMS Phishing Detection | 3,582 | 2,389 |
-| URLs Phishing Detection | 7,073 | 228,722 |
+### Prerequisites
 
-**Total evaluated samples across all tasks:** 318,398
+- Node.js 18+
+- Python 3.8+
+- [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/) (for the history worker)
+
+---
+
+### Frontend
+
+```bash
+cd apps/web
+npm install
+npm run dev
+```
+
+Runs at `http://localhost:5173`. API calls are proxied to `http://localhost:8000`.
+
+---
+
+### Backend
+
+```bash
+cd apps/backend
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
+```
+
+API docs available at `http://localhost:8000/docs`.
+
+**Key endpoints:**
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `POST` | `/upload` | Upload CSV for batch prediction |
+| `POST` | `/predict/url` | Predict single URL |
+| `POST` | `/predict/text` | Predict email/SMS text |
+| `GET` | `/history` | Fetch prediction history |
+| `GET` | `/health` | Health check |
+
+Rate limiting: 100 requests/minute per IP.
+
+---
+
+### History Worker (Cloudflare)
+
+```bash
+cd apps/worker
+npm install
+
+# Create D1 database
+npx wrangler d1 create cybersec-history
+# Paste the database_id into wrangler.toml
+
+# Apply schema
+npx wrangler d1 execute cybersec-history --local --file=schema.sql
+
+# Run locally
+npx wrangler dev
+```
+
+Worker runs at `http://localhost:8787`.
+
+**Endpoints:**
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/predictions` | List predictions (paginated, filterable) |
+| `GET` | `/api/predictions/:id` | Get single prediction |
+| `POST` | `/api/predictions` | Save prediction record |
+| `DELETE` | `/api/predictions/:id` | Delete prediction |
+| `GET` | `/health` | Health check |
+
+Stores up to 100 most recent predictions.
 
 ---
 
 ## Machine Learning Models
 
-### Models Used
-
 | Model | Use Case |
 |-------|----------|
-| **Random Forest** | Structured fraud detection (URL features, credit card transactions) |
-| **XGBoost** | Credit card fraud detection with class imbalance handling |
-| **Logistic Regression** | Baseline model with TF-IDF features |
-| **DistilBERT** | Text-based phishing detection (email, SMS, URL text) |
-
-### Model Selection Criteria
-
-- Compatibility with data type (structured vs. textual)
-- Ability to detect nonlinear patterns
-- Robustness to imbalanced datasets
-- Computational efficiency
+| Random Forest | URL feature classification, credit card fraud |
+| XGBoost | Credit card fraud with class imbalance handling |
+| Logistic Regression | Baseline with TF-IDF features |
+| DistilBERT | Text-based phishing detection (email, SMS, URL text) |
 
 ---
 
 ## Model Performance
 
-### DistilBERT Overall Performance (All Tasks Combined)
+### DistilBERT (All Tasks Combined)
 
 | Metric | Score |
 |--------|-------|
-| **Accuracy** | 0.99 |
-| **Precision** | 0.98 |
-| **Recall** | 0.97 |
-| **F1-Score** | 0.97 |
+| Accuracy | 0.99 |
+| Precision | 0.98 |
+| Recall | 0.97 |
+| F1-Score | 0.97 |
 
 ### Per-Task Performance
 
-| Task | Accuracy | Precision | Recall | F1-Score |
-|------|----------|-----------|--------|----------|
-| Email Phishing Detection | ~0.99 | ~0.98 | ~0.97 | ~0.97 |
-| SMS Phishing Detection | ~0.99 | ~0.98 | ~0.97 | ~0.97 |
-| URL Phishing Detection | ~1.00 | ~0.99 | ~0.99 | ~0.99 |
+| Task | Accuracy | F1-Score |
+|------|----------|----------|
+| Email Phishing | ~0.99 | ~0.97 |
+| SMS Phishing | ~0.99 | ~0.97 |
+| URL Phishing | ~1.00 | ~0.99 |
 
-### Tree-Based Models Performance
+### Tree-Based Models
 
-**Phishing URL Detection:**
-
-| Model | Accuracy | Precision | Recall | F1-Score |
-|-------|----------|-----------|--------|----------|
-| Random Forest | ~97.5% | ~97% | ~97% | ~97% |
-| XGBoost | ~98.0% | ~98% | ~97% | ~97% |
-
-**Phishing Email Detection:**
-
-| Model | Accuracy | Precision | Recall | F1-Score |
-|-------|----------|-----------|--------|----------|
-| Random Forest | ~95% | ~94% | ~95% | ~94% |
-| XGBoost | ~96% | ~95% | ~96% | ~95% |
+| Task | Model | Accuracy | F1-Score |
+|------|-------|----------|----------|
+| URL Detection | Random Forest | ~97.5% | ~97% |
+| URL Detection | XGBoost | ~98.0% | ~97% |
+| Email Detection | Random Forest | ~95% | ~94% |
+| Email Detection | XGBoost | ~96% | ~95% |
 
 ---
 
-## Installation
+## Datasets
 
-1. Clone the repository:
-```bash
-git clone https://github.com/yourusername/assignment-hcmc1_1.git
-cd assignment-hcmc1_1
-```
+| Dataset | Description | Samples |
+|---------|-------------|---------|
+| PhiUSIIL Phishing URL | Pre-computed URL features | 228,722 |
+| Phishing Email | Email text + metadata | 91,881 |
+| Credit Card | Transaction records | 284,807 |
+| SMS Fraud | SMS messages | ~2,389 |
+| Email Corpora | CEAS_08, Enron, Ling, Nazario, SpamAssassin | Multiple |
 
-2. Install dependencies:
-```bash
-pip install -r requirements.txt
-```
-
----
-
-## Requirements
-
-- Python 3.8+
-- Jupyter Notebook
-- pandas
-- numpy
-- scikit-learn
-- xgboost
-- matplotlib
-- transformers
-- torch
+Total evaluated samples: **318,398**
 
 ---
 
-## Usage
-
-Open any Jupyter notebook to explore the models:
+## ML Notebooks
 
 ```bash
 # URL Detection
@@ -200,42 +256,10 @@ jupyter notebook phishing-mail-1.ipynb
 # Credit Card Fraud
 jupyter notebook credit-card-1.ipynb
 
-# SMS/Text-based Detection (DistilBERT)
+# SMS Detection (DistilBERT)
 jupyter notebook llm-sms.ipynb
 
 # Multi-domain Detection
 jupyter notebook llm-all.ipynb
 ```
-
 ---
-
-## Evaluation Metrics
-
-| Metric | Description |
-|--------|-------------|
-| **Accuracy** | Overall fraction of correctly classified instances |
-| **Precision** | Of all positive predictions, how many are truly positive |
-| **Recall** | Of all actual positives, how many were detected |
-| **F1-Score** | Harmonic mean of Precision and Recall |
-| **ROC-AUC** | Area under the ROC curve |
-
----
-
-## Key Features
-
-- **Multi-model approach**: Random Forest, XGBoost, Logistic Regression, and DistilBERT
-- **Comprehensive feature engineering**: TF-IDF for text, handcrafted URL features, transaction feature processing
-- **Class imbalance handling**: scale_pos_weight (XGBoost), upsampling, class weights
-- **Cross-domain learning**: Unified text representation for email, SMS, and URL text
-- **Extensive evaluation**: Confusion matrices, ROC curves, per-task metrics
-
----
-
-## References
-
-- Anonymous (2023). "Phishing Email Curated Datasets." Zenodo.
-- Elnahas (no date). "Phishing Email Detection using SVM & RFC." Kaggle.
-- Howard, A. and others (2019). "IEEE-CIS Fraud Detection." Kaggle.
-- Machine Learning Group - ULB (2018). "Credit Card Fraud Detection." Kaggle.
-- Eint Sandi Aung and Hayato Yamana (2022). "Segmentation-based Phishing URL Detection." Github.
-- Prasad, A., & Chandra, S. (2023). "PhiUSIIL: A diverse security profile empowered phishing URL detection framework based on similarity index and incremental learning." Kaggle.

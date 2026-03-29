@@ -1,2 +1,81 @@
-/results
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+htmlcov/
+.coverage
+coverage.xml
+*.cover
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# ── Node / Frontend ───────────────────────────────────────────────────────────
+node_modules/
+dist/
+.cache/
+*.local
+
+# Vite
+apps/web/dist/
+apps/web/.vercel/
+
+# ── Cloudflare Worker ─────────────────────────────────────────────────────────
+apps/worker/.wrangler/
+apps/worker/dist/
+apps/worker/.dev.vars        # local secrets — never commit
+
+# ── Environment & secrets ─────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+
+# ── ML models & large data ────────────────────────────────────────────────────
 *.pkl
+*.joblib
+*.h5
+*.pt
+*.pth
+*.onnx
+models/*.pkl
+models/*.joblib
+/results/
+
+# Data files (keep sample CSVs but ignore large datasets)
+data/*.csv
+!data/sample_*.csv
+
+# Prediction history (runtime file, not source)
+data/prediction_history.json
+apps/backend/data/prediction_history.json
+
+# ── Logs ──────────────────────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── OS ────────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+
+# ── Jupyter ───────────────────────────────────────────────────────────────────
+.ipynb_checkpoints/
