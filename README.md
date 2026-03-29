@@ -83,6 +83,8 @@ apps/
 │   │   │   │   └── history_client.py   # History worker client
 │   │   │   └── models/
 │   │   │       └── prediction.py       # Pydantic schemas
+│   │   ├── tests/                  # Unit & integration tests
+│   │   ├── scripts/                # Demo and utility scripts
 │   │   └── requirements.txt
 │   │
 │   └── worker/                     # Cloudflare Worker (D1 history store)
@@ -90,8 +92,13 @@ apps/
 │       ├── schema.sql              # D1 table definitions
 │       └── wrangler.toml           # Wrangler config
 │
+├── notebooks/                      # ML training & research notebooks
+│   ├── url-detection/              # Phishing URL models
+│   ├── email-detection/            # Phishing email models
+│   ├── credit-card/                # Credit card fraud models
+│   └── sms-detection/             # SMS fraud + LLM models
+│
 ├── data/                           # Datasets (Git LFS)
-├── *.ipynb                         # ML training notebooks
 └── README.md
 ```
 
@@ -246,20 +253,23 @@ Total evaluated samples: **318,398**
 
 ## ML Notebooks
 
+Notebooks are organized under `notebooks/` by domain:
+
 ```bash
 # URL Detection
-jupyter notebook PhiUSIILPhishingURLbenchmark.ipynb
+jupyter notebook notebooks/url-detection/PhiUSIILPhishingURLBenchmark.ipynb
+jupyter notebook notebooks/url-detection/PhishDatasetBenchmark.ipynb
 
 # Email Detection
-jupyter notebook phishing-mail-1.ipynb
+jupyter notebook notebooks/email-detection/phishing-mail-1.ipynb
+jupyter notebook notebooks/email-detection/phishing-mail-2.ipynb
 
 # Credit Card Fraud
-jupyter notebook credit-card-1.ipynb
+jupyter notebook notebooks/credit-card/credit-card-1.ipynb
+jupyter notebook notebooks/credit-card/credit-card-2.ipynb
 
-# SMS Detection (DistilBERT)
-jupyter notebook llm-sms.ipynb
-
-# Multi-domain Detection
-jupyter notebook llm-all.ipynb
+# SMS / LLM Detection (DistilBERT)
+jupyter notebook notebooks/sms-detection/llm-sms.ipynb
+jupyter notebook notebooks/sms-detection/llm-all.ipynb
 ```
 ---
