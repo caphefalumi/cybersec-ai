@@ -1,1 +1,2 @@
-# No LFS tracking — all large files are gitignored instead
+# Git LFS tracking for phishing-mail-1 model artifacts
+notebooks/email-detection/phishing-mail-1-model/*.pkl filter=lfs diff=lfs merge=lfs -text
