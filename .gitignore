@@ -44,13 +44,6 @@ apps/worker/.dev.vars        # local secrets — never commit
 !.env.example
 
 # ── ML models & large data ────────────────────────────────────────────────────
-*.pkl
-*.joblib
-*.h5
-*.pt
-*.pth
-*.onnx
-*.safetensors
 *.bin
 models/
 results/
