@@ -71,6 +71,58 @@ apps/
 │   │   ├── package.json
 │   │   └── vite.config.js
 │   │
+│   ├── backend/                    # Python API (FastAPI + uv)
+│   │   ├── app/
+│   │   │   ├── main.py             # App entry, middleware, CORS, rate limiting
+│   │   │   ├── routers/            # upload, predict routers
+│   │   │   │   ├── upload.py       # CSV upload endpoint
+│   │   │   │   └── predict.py      # URL & text prediction endpoints
+│   │   │   └── services/
+│   │   │       ├── model_registry.py   # ML model loading from pkl/pth
+│   │   │       ├── prediction.py        # Prediction orchestration
+│   │   │       └── validation.py       # Input validation
+│   │   ├── models/                 # Trained ML models (pkl/pth files)
+│   │   ├── pyproject.toml          # uv project config
+│   │   └── Makefile                # Development commands
+│   │
+│   └── worker/                     # Cloudflare Worker (Hono + D1)
+│       ├── src/index.ts            # Hono worker handler
+│       ├── schema.sql              # D1 table definitions
+│       └── wrangler.toml           # Wrangler config
+│
+├── notebooks/                      # ML training & research notebooks
+│   ├── url-detection/              # Phishing URL models
+│   ├── email-detection/            # Phishing email models
+│   ├── credit-card/               # Credit card fraud models
+│   └── sms-detection/             # SMS fraud + LLM models
+│
+├── data/                           # Datasets (Git LFS)
+└── README.md
+```
+.
+├── apps/
+│   ├── web/                        # Frontend (React + Vite)
+│   │   ├── src/
+│   │   │   ├── components/         # Reusable UI components
+│   │   │   │   ├── charts/         # Chart.js chart components
+│   │   │   │   ├── CSVUploadForm.jsx
+│   │   │   │   ├── TextInputForm.jsx
+│   │   │   │   ├── URLInputForm.jsx
+│   │   │   │   ├── PredictionResult.jsx
+│   │   │   │   ├── ModelMetrics.jsx
+│   │   │   │   ├── ExportButton.jsx
+│   │   │   │   └── Navigation.jsx
+│   │   │   ├── pages/              # Route-level pages
+│   │   │   │   ├── HomePage.jsx
+│   │   │   │   ├── UploadPage.jsx
+│   │   │   │   ├── TextPage.jsx
+│   │   │   │   ├── URLPage.jsx
+│   │   │   │   └── HistoryPage.jsx
+│   │   │   └── services/
+│   │   │       └── api.js          # Axios API client
+│   │   ├── package.json
+│   │   └── vite.config.js
+│   │
 │   ├── backend/                    # Python API (FastAPI)
 │   │   ├── app/
 │   │   │   ├── main.py             # App entry, middleware, CORS, rate limiting
@@ -109,8 +161,8 @@ apps/
 | Layer | Technology |
 |-------|-----------|
 | Frontend | React 19, Vite, Tailwind CSS v4, Chart.js, React Router v7 |
-| Backend | FastAPI 0.104, Uvicorn, scikit-learn, XGBoost, Transformers (DistilBERT) |
-| History Store | Cloudflare Worker, D1 (SQLite), Wrangler |
+| Backend | FastAPI 0.104, Uvicorn, uv, scikit-learn, XGBoost, PyTorch |
+| History Store | Cloudflare Worker (Hono), D1 (SQLite), Wrangler |
 | HTTP Client | Axios |
 
 ---
@@ -120,7 +172,8 @@ apps/
 ### Prerequisites
 
 - Node.js 18+
-- Python 3.8+
+- Python 3.10+
+- [uv](https://github.com/astral-sh/uv) (fast Python package manager)
 - [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/) (for the history worker)
 
 ---
@@ -141,29 +194,48 @@ Runs at `http://localhost:5173`. API calls are proxied to `http://localhost:8000
 
 ```bash
 cd apps/backend
-python -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+
+# Install dependencies (uses uv)
+make install
+
+# Run development server
+make dev
+
+# Or use uv directly
+uv sync
+uv run uvicorn app.main:app --reload --port 8000
 ```
 
 API docs available at `http://localhost:8000/docs`.
 
-**Key endpoints:**
+**API Endpoints:**
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/upload` | Upload CSV for batch prediction |
-| `POST` | `/predict/url` | Predict single URL |
-| `POST` | `/predict/text` | Predict email/SMS text |
-| `GET` | `/history` | Fetch prediction history |
+| `POST` | `/api/upload` | Upload CSV for batch prediction |
+| `POST` | `/api/predict/url` | Predict single URL |
+| `POST` | `/api/predict/text` | Predict email/SMS text |
 | `GET` | `/health` | Health check |
 
 Rate limiting: 100 requests/minute per IP.
 
+**ML Models:** Place trained `.pkl` or `.pth` files in `apps/backend/models/`:
+
+```
+apps/backend/models/
+├── random_forest_fraud.pkl    # Credit card fraud (Random Forest)
+├── xgboost_fraud.pkl         # Credit card fraud (XGBoost)
+├── random_forest_url.pkl      # URL phishing detection
+├── logistic_regression_email.pkl
+├── logistic_regression_sms.pkl
+└── distilbert_phishing.pth    # PyTorch model
+```
+
+Models are auto-loaded and cached on first use. Fallback models are used if files are missing.
+
 ---
 
-### History Worker (Cloudflare)
+### History Worker (Cloudflare + Hono)
 
 ```bash
 cd apps/worker
