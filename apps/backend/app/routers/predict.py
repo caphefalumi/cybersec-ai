@@ -26,12 +26,13 @@ async def predict_url(input_data: URLInput) -> JSONResponse:
     label = results["labels"][0]
     confidence = results["confidence_scores"][0]
     uncertain = results["uncertain_flags"][0]
+    phishing_prob = results.get("phishing_probability", confidence if prediction == 1 else 1 - confidence)
     
     risk_level = "low"
     if prediction == 1:
-        if confidence >= 0.8:
+        if phishing_prob >= 0.8:
             risk_level = "high"
-        elif confidence >= 0.6:
+        elif phishing_prob >= 0.6:
             risk_level = "medium"
     
     return JSONResponse(content={

@@ -28,7 +28,9 @@ class ModelRegistry:
         if self._initialized:
             return
         self._initialized = True
-        self.models_dir = Path(os.environ.get("MODELS_DIR", "models"))
+        # Default to app/models relative to this file's location
+        default_models_dir = Path(__file__).parent.parent / "models"
+        self.models_dir = Path(os.environ.get("MODELS_DIR", str(default_models_dir)))
         logger.info(f"ModelRegistry initialized with models_dir: {self.models_dir}")
     
     def load_model(self, model_name: str) -> Any:

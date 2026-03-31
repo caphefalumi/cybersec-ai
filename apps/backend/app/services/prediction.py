@@ -51,20 +51,80 @@ class PredictionService:
         return model
     
     def _extract_url_features(self, url: str) -> list[float]:
-        features = []
-        features.append(len(url))
-        features.append(len(url.split("/")))
-        features.append(url.count("."))
-        features.append(1 if url.startswith("https") else 0)
-        features.append(sum(1 for c in url if c.isdigit()))
-        features.append(sum(1 for c in url if c in "-_"))
-        features.append(1 if any(suspicious in url.lower() for suspicious in ["login", "verify", "secure", "account", "update"]) else 0)
-        features.append(url.count("@"))
-        features.append(1 if "://" in url else 0)
-        features.append(len(url.split(".")))
-        while len(features) < 30:
-            features.append(0)
-        return features[:30]
+        """Extract the 45 features expected by PhiUSIILPhishingURL models."""
+        import re
+        from urllib.parse import urlparse
+
+        parsed = urlparse(url)
+        domain = parsed.netloc or ""
+        path = parsed.path or ""
+        full = url
+
+        # Strip port from domain for length calc
+        domain_clean = domain.split(":")[0]
+
+        # TLD extraction
+        parts = domain_clean.split(".")
+        tld = parts[-1] if len(parts) > 1 else ""
+        subdomains = parts[:-2] if len(parts) > 2 else []
+
+        # Obfuscation chars: %, @, hex sequences
+        obf_chars = len(re.findall(r'%[0-9a-fA-F]{2}|@', full))
+        obf_ratio = obf_chars / max(len(full), 1)
+
+        letters = sum(1 for c in full if c.isalpha())
+        digits = sum(1 for c in full if c.isdigit())
+        special = sum(1 for c in full if not c.isalnum() and c not in "/:.-_?=&#%@")
+
+        features = [
+            len(full),                                          # URLLength
+            len(domain_clean),                                  # DomainLength
+            1 if re.match(r'^\d{1,3}(\.\d{1,3}){3}$', domain_clean) else 0,  # IsDomainsIP
+            letters / max(len(full), 1),                        # CharContinuationRate
+            len(tld),                                           # TLDLength
+            len(subdomains),                                    # NoOfSubDomain
+            1 if obf_chars > 0 else 0,                         # HasObfuscation
+            obf_chars,                                          # NoOfObfuscatedChar
+            obf_ratio,                                          # ObfuscationRatio
+            letters,                                            # NoOfLettersInURL
+            letters / max(len(full), 1),                        # LetterRatioInURL
+            digits,                                             # NoOfDegitsInURL
+            digits / max(len(full), 1),                         # DegitRatioInURL
+            full.count("="),                                    # NoOfEqualsInURL
+            full.count("?"),                                    # NoOfQMarkInURL
+            full.count("&"),                                    # NoOfAmpersandInURL
+            special,                                            # NoOfOtherSpecialCharsInURL
+            special / max(len(full), 1),                        # SpacialCharRatioInURL
+            1 if parsed.scheme == "https" else 0,               # IsHTTPS
+            # Page-level features — default to 0 (not fetched)
+            0,   # LineOfCode
+            0,   # LargestLineLength
+            0,   # HasTitle
+            0,   # HasFavicon
+            0,   # Robots
+            0,   # IsResponsive
+            0,   # NoOfURLRedirect
+            0,   # NoOfSelfRedirect
+            0,   # HasDescription
+            0,   # NoOfPopup
+            0,   # NoOfiFrame
+            0,   # HasExternalFormSubmit
+            0,   # HasSocialNet
+            0,   # HasSubmitButton
+            0,   # HasHiddenFields
+            0,   # HasPasswordField
+            1 if "bank" in full.lower() else 0,                 # Bank
+            1 if "pay" in full.lower() else 0,                  # Pay
+            1 if "crypto" in full.lower() or "bitcoin" in full.lower() else 0,  # Crypto
+            0,   # HasCopyrightInfo
+            0,   # NoOfImage
+            0,   # NoOfCSS
+            0,   # NoOfJS
+            0,   # NoOfSelfRef
+            0,   # NoOfEmptyRef
+            0,   # NoOfExternalRef
+        ]
+        return features[:45]
     
     def _extract_text_features(self, text: str) -> list[float]:
         features = []
@@ -83,10 +143,16 @@ class PredictionService:
         return features[:30]
     
     def predict_csv(self, df: pd.DataFrame, model_type: ModelType = "random_forest") -> Dict[str, Any]:
+        # Map model_type to actual filenames in app/models/
+        csv_model_map = {
+            "random_forest": "credit_card_1",
+            "xgboost": "credit_card_2",
+        }
+        model_name = csv_model_map.get(model_type, "credit_card_1")
         try:
-            model = self.registry.load_model(f"{model_type}_fraud")
+            model = self.registry.load_model(model_name)
         except FileNotFoundError:
-            logger.warning(f"Model {model_type}_fraud not found, using fallback")
+            logger.warning(f"Model {model_name} not found, using fallback")
             model = self._get_fallback_model(model_type)
         
         feature_cols = [col for col in df.columns if col.lower() not in ["id", "class", "label", "is_fraud", "fraud"]]
@@ -126,39 +192,72 @@ class PredictionService:
             "top_risk_items": [],
         }
     
+    # Feature names expected by PhiUSIILPhishingURL models
+    _URL_FEATURE_NAMES = [
+        "URLLength", "DomainLength", "IsDomainIP", "CharContinuationRate",
+        "TLDLength", "NoOfSubDomain", "HasObfuscation", "NoOfObfuscatedChar",
+        "ObfuscationRatio", "NoOfLettersInURL", "LetterRatioInURL",
+        "NoOfDegitsInURL", "DegitRatioInURL", "NoOfEqualsInURL", "NoOfQMarkInURL",
+        "NoOfAmpersandInURL", "NoOfOtherSpecialCharsInURL", "SpacialCharRatioInURL",
+        "IsHTTPS", "LineOfCode", "LargestLineLength", "HasTitle", "HasFavicon",
+        "Robots", "IsResponsive", "NoOfURLRedirect", "NoOfSelfRedirect",
+        "HasDescription", "NoOfPopup", "NoOfiFrame", "HasExternalFormSubmit",
+        "HasSocialNet", "HasSubmitButton", "HasHiddenFields", "HasPasswordField",
+        "Bank", "Pay", "Crypto", "HasCopyrightInfo", "NoOfImage", "NoOfCSS",
+        "NoOfJS", "NoOfSelfRef", "NoOfEmptyRef", "NoOfExternalRef",
+    ]
+
     def predict_url(self, url: str) -> Dict[str, Any]:
-        try:
-            model = self.registry.load_model("random_forest_url")
-        except FileNotFoundError:
-            logger.warning("Model random_forest_url not found, using fallback")
+        # Try both URL model variants
+        for model_name in ["PhiUSIILPhishingURL_xgboost", "PhiUSIILPhishingURL_random_forest"]:
+            try:
+                model = self.registry.load_model(model_name)
+                break
+            except FileNotFoundError:
+                continue
+        else:
+            logger.warning("No URL phishing model found, using fallback")
             model = self._get_fallback_model("random_forest")
         
-        features = self._extract_url_features(url)
-        features = np.array(features).reshape(1, -1)
+        feature_values = self._extract_url_features(url)
+        features = pd.DataFrame([feature_values], columns=self._URL_FEATURE_NAMES)
         
         prediction = int(model.predict(features)[0])
-        probability = float(model.predict_proba(features)[0][1]) if hasattr(model, "predict_proba") else float(prediction)
+        if hasattr(model, "predict_proba"):
+            proba = model.predict_proba(features)[0]
+            probability = float(proba[prediction])  # confidence in the actual predicted class
+            phishing_prob = float(proba[1])
+        else:
+            probability = float(prediction)
+            phishing_prob = probability
         
         label = "Phishing" if prediction == 1 else "Safe"
-        uncertain = bool(probability < 0.6 or probability > 0.9)
+        uncertain = bool(probability < 0.6)
         
         return {
             "predictions": [prediction],
             "labels": [label],
             "confidence_scores": [round(probability, 3)],
+            "phishing_probability": round(phishing_prob, 3),
             "uncertain_flags": [uncertain],
             "original_data": {"features": {"url_length": len(url), "has_https": url.startswith("https")}},
         }
     
     def predict_text(self, text: str, text_type: Literal["email", "sms"] = "email") -> Dict[str, Any]:
         try:
-            model = self.registry.load_model(f"logistic_regression_{text_type}")
+            email_bundle = self.registry.load_model("email")
         except FileNotFoundError:
-            logger.warning(f"Model logistic_regression_{text_type} not found, using fallback")
-            model = self._get_fallback_model("logistic_regression")
+            logger.warning("Model email not found, using fallback")
+            email_bundle = None
         
-        features = self._extract_text_features(text)
-        features = np.array(features).reshape(1, -1)
+        if isinstance(email_bundle, dict) and "vectorizer" in email_bundle and "model" in email_bundle:
+            vectorizer = email_bundle["vectorizer"]
+            model = email_bundle["model"]
+            features = vectorizer.transform([text])
+        else:
+            # Fallback: use hand-crafted features
+            model = email_bundle if email_bundle is not None else self._get_fallback_model("logistic_regression")
+            features = np.array(self._extract_text_features(text)).reshape(1, -1)
         
         prediction = int(model.predict(features)[0])
         probability = float(model.predict_proba(features)[0][1]) if hasattr(model, "predict_proba") else float(prediction)
