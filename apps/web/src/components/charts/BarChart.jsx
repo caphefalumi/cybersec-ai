@@ -18,21 +18,54 @@ ChartJS.register(
   Legend
 );
 
-function BarChart({ data, title = 'Fraud Distribution' }) {
+function BarChart({ data, title = 'Fraud Distribution', multiColor = false }) {
+  const getBackgroundColors = () => {
+    if (multiColor && data.values) {
+      // Gradient colors for confidence distribution
+      return data.values.map((_, idx) => {
+        const colors = [
+          'rgba(239, 68, 68, 0.8)',   // red
+          'rgba(251, 191, 36, 0.8)',  // amber
+          'rgba(234, 179, 8, 0.8)',   // yellow
+          'rgba(132, 204, 22, 0.8)',  // lime
+          'rgba(34, 197, 94, 0.8)',   // green
+        ];
+        return colors[idx] || 'rgba(156, 163, 175, 0.8)';
+      });
+    }
+    return [
+      'rgba(34, 197, 94, 0.8)',
+      'rgba(239, 68, 68, 0.8)',
+    ];
+  };
+
+  const getBorderColors = () => {
+    if (multiColor && data.values) {
+      return data.values.map((_, idx) => {
+        const colors = [
+          'rgba(239, 68, 68, 1)',
+          'rgba(251, 191, 36, 1)',
+          'rgba(234, 179, 8, 1)',
+          'rgba(132, 204, 22, 1)',
+          'rgba(34, 197, 94, 1)',
+        ];
+        return colors[idx] || 'rgba(156, 163, 175, 1)';
+      });
+    }
+    return [
+      'rgba(34, 197, 94, 1)',
+      'rgba(239, 68, 68, 1)',
+    ];
+  };
+
   const chartData = {
     labels: data.labels || ['Legitimate', 'Fraud'],
     datasets: [
       {
         label: 'Count',
         data: data.values || [0, 0],
-        backgroundColor: [
-          'rgba(34, 197, 94, 0.8)',
-          'rgba(239, 68, 68, 0.8)',
-        ],
-        borderColor: [
-          'rgba(34, 197, 94, 1)',
-          'rgba(239, 68, 68, 1)',
-        ],
+        backgroundColor: getBackgroundColors(),
+        borderColor: getBorderColors(),
         borderWidth: 1,
       },
     ],
