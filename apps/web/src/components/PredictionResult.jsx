@@ -38,6 +38,7 @@ function PredictionResult({ result, type }) {
     if (label === 'Safe' || label === 'Legitimate') {
       return {
         isSafe: true,
+        displayLabel: type === 'url' ? 'Legit' : label,
         icon: (
           <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
@@ -51,6 +52,7 @@ function PredictionResult({ result, type }) {
     } else if (label === 'Phishing' || label === 'Fraud') {
       return {
         isSafe: false,
+        displayLabel: type === 'url' ? 'Phishing' : label,
         icon: (
           <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
@@ -73,6 +75,7 @@ function PredictionResult({ result, type }) {
       textCard: 'text-gray-800',
       textValue: 'text-gray-700',
       progressBar: 'bg-gray-500',
+      displayLabel: label,
     };
   };
 
@@ -106,7 +109,7 @@ function PredictionResult({ result, type }) {
         <div className={`p-5 rounded-xl border ${predictionStyles.bgCard}`}>
           <p className="text-sm font-medium text-gray-600 mb-2">Prediction</p>
           <p className={`text-3xl font-bold ${predictionStyles.textValue}`}>
-            {result.label}
+            {predictionStyles.displayLabel}
           </p>
         </div>
 
