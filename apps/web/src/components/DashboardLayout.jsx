@@ -167,7 +167,7 @@ export default function DashboardLayout() {
           )}
         </button>
 
-        <div className="flex-1 p-4 lg:p-8">
+        <div id="main-content" className="flex-1 p-4 lg:p-8">
           <Outlet />
         </div>
       </main>
