@@ -2,6 +2,7 @@
 Prediction Router - URL and text analysis endpoints.
 """
 import logging
+import time
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 
@@ -15,18 +16,26 @@ router = APIRouter(prefix="/api/predict", tags=["Prediction"])
 
 @router.post("/url")
 async def predict_url(input_data: URLInput) -> JSONResponse:
+    start_time = time.time()
     try:
+        logger.info(f"Processing URL prediction for: {input_data.url[:50]}... using model: {input_data.model_type}")
         service = get_prediction_service()
-        results = service.predict_url(input_data.url)
+        results = service.predict_url(input_data.url, input_data.model_type)
     except Exception as e:
         logger.error(f"URL prediction failed: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+    
+    elapsed_time = time.time() - start_time
     
     prediction = results["predictions"][0]
     label = results["labels"][0]
     confidence = results["confidence_scores"][0]
     uncertain = results["uncertain_flags"][0]
     phishing_prob = results.get("phishing_probability", confidence if prediction == 1 else 1 - confidence)
+    prob_fraud = results.get("prob_fraud", phishing_prob)
+    prob_legitimate = results.get("prob_legitimate", 1 - prob_fraud if prob_fraud is not None else None)
+    features = results.get("features", results.get("original_data", {}).get("features", {}))
+    model_used = results.get("model_used", input_data.model_type)
     
     risk_level = "low"
     if prediction == 1:
@@ -41,9 +50,14 @@ async def predict_url(input_data: URLInput) -> JSONResponse:
         "prediction": prediction,
         "label": label,
         "confidence_score": confidence,
+        "prob_fraud": prob_fraud,
+        "prob_legitimate": prob_legitimate,
         "is_uncertain": uncertain,
         "risk_level": risk_level,
-        "risk_indicators": results.get("original_data", {}).get("features", {}),
+        "model_used": model_used,
+        "elapsed_time": round(elapsed_time, 3),
+        "features": features,
+        "risk_indicators": features,
     })
 
 

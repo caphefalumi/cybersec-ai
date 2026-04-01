@@ -7,6 +7,10 @@ from typing import Literal
 
 class URLInput(BaseModel):
     url: str = Field(..., description="URL to analyze")
+    model_type: Literal["xgboost", "random_forest", "distilbert"] = Field(
+        default="xgboost",
+        description="Model type to use for prediction"
+    )
     
     @field_validator("url")
     @classmethod

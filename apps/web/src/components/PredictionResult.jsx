@@ -107,6 +107,13 @@ function PredictionResult({ result, type }) {
         </div>
       </div>
 
+      {type === 'url' && result.url && (
+        <div className="mb-6 p-4 bg-gray-50 border border-gray-200 rounded-xl">
+          <p className="text-xs font-medium text-gray-600 uppercase tracking-wide mb-2">URL Verified</p>
+          <p className="text-sm text-gray-800 font-mono break-all">{result.url}</p>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         <div className={`p-5 rounded-xl border ${predictionStyles.bgCard}`}>
           <p className="text-sm font-medium text-gray-600 mb-2">Prediction</p>
@@ -176,6 +183,30 @@ function PredictionResult({ result, type }) {
               )}
             </svg>
             <span className="uppercase text-sm">{result.risk_level} Risk</span>
+          </div>
+        </div>
+      )}
+
+      {(result.model_used || result.elapsed_time) && (
+        <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-xl">
+          <div className="grid grid-cols-2 gap-4">
+            {result.model_used && (
+              <div>
+                <p className="text-xs font-medium text-blue-600 uppercase tracking-wide">Model Used</p>
+                <p className="text-sm font-semibold text-blue-900 mt-1">
+                  {result.model_used === 'PhiUSIILPhishingURL_xgboost' && 'XGBoost'}
+                  {result.model_used === 'PhiUSIILPhishingURL_random_forest' && 'Random Forest'}
+                  {result.model_used === 'fallback_random_forest' && 'Random Forest (Fallback)'}
+                  {result.model_used === 'distilbert' && 'DistilBERT'}
+                </p>
+              </div>
+            )}
+            {result.elapsed_time && (
+              <div>
+                <p className="text-xs font-medium text-blue-600 uppercase tracking-wide">Analysis Time</p>
+                <p className="text-sm font-semibold text-blue-900 mt-1">{result.elapsed_time}s</p>
+              </div>
+            )}
           </div>
         </div>
       )}

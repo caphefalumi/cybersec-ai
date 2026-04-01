@@ -58,6 +58,10 @@ export const uploadCSV = async (file, modelType = 'random_forest') => {
     headers: {
       'Content-Type': 'multipart/form-data',
     },
+    onUploadProgress: (progressEvent) => {
+      const { loaded, total } = progressEvent;
+      console.log(`Upload progress: ${Math.round((loaded / total) * 100)}%`);
+    },
   });
   
   return response.data;
@@ -66,10 +70,11 @@ export const uploadCSV = async (file, modelType = 'random_forest') => {
 /**
  * Predict if URL is phishing
  * @param {string} url - URL to analyze
+ * @param {string} modelType - Model type ('xgboost', 'random_forest', or 'distilbert')
  * @returns {Promise} API response with prediction
  */
-export const predictURL = async (url) => {
-  const response = await api.post('/api/predict/url', { url });
+export const predictURL = async (url, modelType = 'xgboost') => {
+  const response = await api.post('/api/predict/url', { url, model_type: modelType });
   return response.data;
 };
 

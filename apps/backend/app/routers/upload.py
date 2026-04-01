@@ -33,6 +33,10 @@ async def upload_csv(
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Failed to parse CSV: {e}")
     
+    logger.info(f"Parsed {file.filename} file successfully")
+    logger.info(f"CSV columns: {df.columns.tolist()}")
+    logger.info(f"CSV shape: {df.shape}")
+
     if df.empty:
         raise HTTPException(status_code=400, detail="CSV file is empty")
     

@@ -1,11 +1,24 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { predictURL } from '../services/api';
 
 function URLInputForm({ onSuccess }) {
   const [url, setUrl] = useState('');
+  const [selectedModel, setSelectedModel] = useState('xgboost');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [isValid, setIsValid] = useState(false);
+  const [elapsedTime, setElapsedTime] = useState(0);
+  const [startTime, setStartTime] = useState(null);
+
+  useEffect(() => {
+    let interval;
+    if (loading && startTime) {
+      interval = setInterval(() => {
+        setElapsedTime(Math.round((Date.now() - startTime) / 100) / 10);
+      }, 100);
+    }
+    return () => clearInterval(interval);
+  }, [loading, startTime]);
 
   const validateURL = (value) => {
     const urlPattern = /^https?:\/\/.+/i;
@@ -44,9 +57,11 @@ function URLInputForm({ onSuccess }) {
 
     setLoading(true);
     setError('');
+    setStartTime(Date.now());
+    setElapsedTime(0);
 
     try {
-      const result = await predictURL(url);
+      const result = await predictURL(url, selectedModel);
       setLoading(false);
       
       if (onSuccess) {
@@ -55,9 +70,11 @@ function URLInputForm({ onSuccess }) {
       
       setUrl('');
       setIsValid(false);
+      setElapsedTime(0);
     } catch (err) {
       setLoading(false);
       setError(err.message || 'Failed to analyze URL');
+      setElapsedTime(0);
     }
   };
 
@@ -85,7 +102,7 @@ function URLInputForm({ onSuccess }) {
             }}
             placeholder="https://example.com"
             disabled={loading}
-            className={`block w-full pl-14 pr-14 py-5 text-lg border-2 rounded-xl bg-white text-gray-800 transition-all duration-200 focus:outline-none ${
+            className={`block w-full pl-14 pr-14 py-5 text-lg border-2 rounded-t-xl bg-white text-gray-800 transition-all duration-200 focus:outline-none ${
               url.trim()
                 ? isValid
                   ? 'border-green-500 focus:ring-4 focus:ring-green-500/30 focus:border-green-500'
@@ -93,14 +110,34 @@ function URLInputForm({ onSuccess }) {
                 : 'border-gray-200 focus:border-primary focus:ring-4 focus:ring-primary/30 hover:border-gray-300'
             }`}
           />
-          {url.trim() && isValid && (
+          {url.trim() && isValid && !loading && (
             <div className="absolute inset-y-0 right-0 pr-5 flex items-center pointer-events-none">
               <svg className="w-6 h-6 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
             </div>
           )}
+          {loading && (
+            <div className="absolute inset-y-0 right-0 pr-5 flex items-center pointer-events-none">
+              <div className="w-6 h-6 border-3 border-primary border-transparent border-t-primary rounded-full animate-spin"></div>
+            </div>
+          )}
         </div>
+        <div className="mt-4">
+          <label htmlFor="model-select" className="block text-base font-medium text-text mb-2">
+            Model Selection
+          </label>
+          <select
+            id="model-select"
+            value={selectedModel}
+            onChange={(e) => setSelectedModel(e.target.value)}
+            disabled={loading}
+            className="block w-full px-5 py-3 text-base border-2 rounded-xl border-gray-200 bg-white text-gray-800 transition-all duration-200 focus:outline-none focus:border-primary focus:ring-4 focus:ring-primary/30 disabled:opacity-50 disabled:cursor-not-allowed hover:border-gray-300 cursor-pointer"
+          >
+            <option value="xgboost">XGBoost Model</option>
+            <option value="random_forest">Random Forest Model</option>
+            <option value="distilbert">DistilBERT Model</option>
+          </select>
         
         {url.trim() && isValid && (
           <div className="mt-3 flex items-center gap-2 text-base text-green-700 font-medium">
@@ -123,10 +160,17 @@ function URLInputForm({ onSuccess }) {
         </div>
       )}
 
+      {loading && (
+        <div className="mb-6 flex items-center justify-center gap-3 p-4 bg-blue-50 rounded-lg">
+          <div className="w-5 h-5 border-3 border-primary border-transparent border-t-primary rounded-full animate-spin"></div>
+          <span className="text-sm font-medium text-primary animate-pulse">Analyzing... {elapsedTime}s</span>
+        </div>
+      )}
+
       <button
         type="submit"
         disabled={!isValid || loading}
-        className="w-full flex items-center justify-center gap-3 px-8 py-5 text-xl bg-primary text-white font-semibold rounded-xl hover:bg-cyan-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+        className="w-full mt-8 flex items-center justify-center gap-3 px-8 py-5 text-xl bg-primary text-white font-semibold rounded-xl hover:bg-cyan-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
       >
         {loading ? (
           <>
@@ -145,6 +189,7 @@ function URLInputForm({ onSuccess }) {
           </>
         )}
       </button>
+      </div>
     </form>
   );
 }

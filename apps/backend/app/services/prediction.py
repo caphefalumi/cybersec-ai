@@ -2,20 +2,179 @@
 Prediction service - Coordinates model inference for all task types.
 """
 import logging
+import json
 from typing import Dict, Any, Literal, Optional
+from pathlib import Path
 import pandas as pd
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 import xgboost as xgb
+import pickle
+import re
+from urllib.parse import urlparse
+
+try:
+    from transformers import DistilBertForSequenceClassification, DistilBertTokenizerFast
+    import torch
+    TRANSFORMERS_AVAILABLE = True
+except ImportError:
+    TRANSFORMERS_AVAILABLE = False
+
+try:
+    from safetensors.torch import load_file as load_safetensors_file
+    SAFETENSORS_AVAILABLE = True
+except ImportError:
+    SAFETENSORS_AVAILABLE = False
 
 from .model_registry import get_model_registry, ModelType
 
 logger = logging.getLogger(__name__)
 
 
+# ===== URLSimilarityIndex Helper Functions =====
+
+def _extract_host(url: str) -> str:
+    """Extract hostname from URL, handling various formats."""
+    parsed = urlparse(url if "://" in str(url) else f"http://{url}")
+    host = parsed.netloc or parsed.path.split("/")[0]
+    host = host.split("@")[-1].split(":")[0].lower()
+    return host
+
+
+def is_https(url: str) -> bool:
+    """Return True when URL scheme is HTTPS (defaulting to HTTP if missing)."""
+    parsed = urlparse(url if "://" in str(url) else f"http://{url}")
+    return (parsed.scheme or "http").lower() == "https"
+
+
+def preprocess_url_for_char_continuation(url: str) -> str:
+    """Normalize URL domain similarly to notebook pipeline for continuation-rate calc."""
+    host = _extract_host(url)
+    if host.startswith("www."):
+        host = host[4:]
+
+    parts = [p for p in host.split(".") if p]
+    if not parts:
+        return "www"
+
+    if len(parts) == 1:
+        domain_core = parts[0]
+    else:
+        compound_tlds = {
+            "co.uk", "org.uk", "ac.uk", "gov.uk",
+            "com.au", "net.au", "org.au",
+            "co.jp", "co.kr",
+            "com.vn", "com.br", "com.cn", "com.sg",
+            "lg.jp",
+        }
+        last_two = ".".join(parts[-2:])
+        if len(parts) >= 3 and last_two in compound_tlds:
+            domain_core = ".".join(parts[:-2])
+        else:
+            domain_core = ".".join(parts[:-1])
+
+    return f"www.{domain_core}"
+
+
+def _extract_domain_for_char_analysis(url: str) -> str:
+    preprocessed = preprocess_url_for_char_continuation(url)
+    if preprocessed.startswith("www."):
+        return preprocessed[4:]
+    return preprocessed
+
+
+def _find_longest_sequence(text: str, predicate) -> int:
+    max_length = 0
+    current_length = 0
+    for char in text:
+        if predicate(char):
+            current_length += 1
+        else:
+            max_length = max(max_length, current_length)
+            current_length = 0
+    return max(max_length, current_length)
+
+
+def calculate_char_continuation_rate(url: str) -> float:
+    """Notebook-aligned CharContinuationRate implementation."""
+    domain_string = _extract_domain_for_char_analysis(url)
+    if len(domain_string) == 0:
+        return 0.0
+
+    longest_alpha = _find_longest_sequence(domain_string, str.isalpha)
+    longest_digit = _find_longest_sequence(domain_string, str.isdigit)
+    longest_special = _find_longest_sequence(domain_string, lambda c: not c.isalnum())
+    return (longest_alpha + longest_digit + longest_special) / len(domain_string)
+
+
+def preprocess_url_for_similarity(url: str) -> str:
+    """Normalize URL for USI by removing protocol and 'www.' prefix."""
+    host = _extract_host(url)
+    return host[4:] if host.startswith("www.") else host
+
+
+def extract_valid_chars(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]", str(text).lower())
+
+
+def calculate_url_char_prob(url: str, prob_model: Dict[str, float]) -> float:
+    valid_chars = extract_valid_chars(url)
+    n = len(valid_chars)
+    if n == 0:
+        return 0.0
+    return sum(prob_model.get(char, 0.0) for char in valid_chars) / n
+
+
+def clean_text(text: str) -> str:
+    text = str(text).strip()
+    return re.sub(r"\s+", " ", text)
+
+
+def calculate_url_similarity_index(src: str, tar: str) -> float:
+    """
+    Calculate URLSimilarityIndex (USI) using PhiUSIIL-style formula.
+    Returns value in [0, 100].
+    """
+    src_norm = preprocess_url_for_similarity(src)
+    tar_norm = preprocess_url_for_similarity(tar)
+
+    if not src_norm or not tar_norm:
+        return 0.0
+
+    if len(src_norm) >= len(tar_norm):
+        longer = list(src_norm)
+        shorter = list(tar_norm)
+    else:
+        longer = list(tar_norm)
+        shorter = list(src_norm)
+
+    n_longest = len(longer)
+
+    if n_longest == 0:
+        return 0.0
+
+    base_value = 50 / n_longest
+    nsum = (n_longest * (n_longest + 1)) / 2
+    similarity_index = 0.0
+
+    i = 0
+    # Keep n fixed to the initial longer length, matching notebook behavior.
+    while i < len(shorter) and i < len(longer):
+        if shorter[i] == longer[i]:
+            similarity_index += base_value + (50 * (n_longest - i)) / nsum
+            i += 1
+        else:
+            del longer[i]
+
+    return max(0.0, min(100.0, similarity_index))
+
+
 class PredictionService:
     _instance = None
+    _DISTILBERT_USI_LENGTH_WINDOW = 5
+    _DISTILBERT_USI_CANDIDATE_LIMIT = 6000
+    _DISTILBERT_MAX_LENGTH = 128
     
     def __new__(cls):
         if cls._instance is None:
@@ -29,7 +188,134 @@ class PredictionService:
         self._initialized = True
         self.registry = get_model_registry()
         self._fallback_models: Dict[str, Any] = {}
+        self._distilbert_assets_dir = self.registry.models_dir / "all_tasks_DistilBERT"
+        self._distilbert_model_dir = self._distilbert_assets_dir / "llm-all_model"
+        self._url_char_prob_model: Dict[str, float] = {}
+        self._distilbert_tokenizer = None
+        self._distilbert_model = None
+        self._distilbert_device = None
+        self._load_url_char_probabilities()
+        # Load domain indexes for URLSimilarityIndex computation
+        self._domain_index_by_first_len = {}
+        self._domain_index_by_len = {}
+        self._load_domain_indexes()
+        self._load_distilbert_assets()
         logger.info("PredictionService initialized")
+
+    def _load_url_char_probabilities(self):
+        """Load URL character probability model used for URLCharProb feature."""
+        try:
+            prob_file = self._distilbert_assets_dir / "url_char_probabilities.json"
+            if not prob_file.exists():
+                logger.warning(f"URL char probabilities file not found: {prob_file}. URLCharProb will be 0.")
+                return
+
+            with open(prob_file, "r", encoding="utf-8") as f:
+                loaded_probs = json.load(f)
+
+            legit_char_prob = loaded_probs.get("legit_char_prob", {})
+            if not isinstance(legit_char_prob, dict):
+                logger.warning("Invalid legit_char_prob format. URLCharProb will be 0.")
+                return
+
+            self._url_char_prob_model = legit_char_prob
+            logger.info(f"Loaded URL character probabilities from {prob_file}")
+        except Exception as e:
+            logger.warning(f"Failed to load URL character probabilities: {e}. URLCharProb will be 0.")
+    
+    def _load_domain_indexes(self):
+        """Load pre-built domain indexes from pickle file."""
+        try:
+            domain_indexes_file = self._distilbert_assets_dir / "domain_indexes.pkl"
+            if domain_indexes_file.exists():
+                with open(domain_indexes_file, 'rb') as f:
+                    self._domain_index_by_first_len, self._domain_index_by_len = pickle.load(f)
+                logger.info(f"Loaded domain indexes from {domain_indexes_file}")
+            else:
+                logger.warning(f"Domain indexes file not found: {domain_indexes_file}. URLSimilarityIndex will be 0.")
+        except Exception as e:
+            logger.warning(f"Failed to load domain indexes: {e}. URLSimilarityIndex will be 0.")
+
+    def _load_distilbert_assets(self):
+        """Load DistilBERT tokenizer/model once to avoid per-request startup overhead."""
+        if not TRANSFORMERS_AVAILABLE:
+            return
+
+        if not self._distilbert_model_dir.exists():
+            logger.warning(f"DistilBERT model directory not found: {self._distilbert_model_dir}")
+            return
+
+        try:
+            tokenizer = DistilBertTokenizerFast.from_pretrained(str(self._distilbert_model_dir))
+            model = DistilBertForSequenceClassification.from_pretrained(str(self._distilbert_model_dir))
+
+            model_safetensors_path = self._distilbert_model_dir / "model.safetensors"
+            if model_safetensors_path.exists() and SAFETENSORS_AVAILABLE:
+                state_dict = load_safetensors_file(model_safetensors_path)
+                model.load_state_dict(state_dict, strict=False)
+            elif model_safetensors_path.exists() and not SAFETENSORS_AVAILABLE:
+                logger.warning("model.safetensors found but safetensors package is unavailable; using default from_pretrained loading.")
+
+            device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+            model.to(device)
+            model.eval()
+
+            self._distilbert_tokenizer = tokenizer
+            self._distilbert_model = model
+            self._distilbert_device = device
+            logger.info(f"Loaded DistilBERT assets from {self._distilbert_model_dir}")
+        except Exception as e:
+            logger.warning(f"Failed to load DistilBERT assets at startup: {e}")
+    
+    def _find_best_url_similarity_index(self, src_url: str, length_window: int = 5, candidate_limit: int = 6000) -> float:
+        """
+        Compare source URL to top domains and return the highest USI found.
+        Uses pre-built domain indexes for practical performance.
+        """
+        # If domain indexes not loaded, return 0
+        if not self._domain_index_by_first_len and not self._domain_index_by_len:
+            return 0.0
+        
+        src_norm = preprocess_url_for_similarity(src_url)
+        if not src_norm:
+            return 0.0
+
+        src_len = len(src_norm)
+        first_char = src_norm[0] if src_norm else ""
+
+        # Find candidates by first character and length
+        candidates = []
+        for target_len in range(max(1, src_len - length_window), src_len + length_window + 1):
+            candidates.extend(self._domain_index_by_first_len.get((first_char, target_len), []))
+
+        # Fallback: try without first char constraint
+        if not candidates:
+            for target_len in range(max(1, src_len - length_window), src_len + length_window + 1):
+                candidates.extend(self._domain_index_by_len.get(target_len, []))
+
+        if not candidates:
+            return 0.0
+
+        if src_norm in candidates:
+            return 100.0
+
+        # Limit candidates for performance
+        if candidate_limit is not None and len(candidates) > candidate_limit:
+            candidates = candidates[:candidate_limit]
+
+        if len(candidates) > 1:
+            candidates = list(dict.fromkeys(candidates))
+
+        # Find best USI among candidates
+        best_usi = 0.0
+        for target_domain in candidates:
+            usi = calculate_url_similarity_index(src_norm, target_domain)
+            if usi > best_usi:
+                best_usi = usi
+                if best_usi == 100.0:
+                    break
+
+        return best_usi
     
     def _get_fallback_model(self, model_type: ModelType) -> Any:
         if model_type in self._fallback_models:
@@ -207,17 +493,172 @@ class PredictionService:
         "NoOfJS", "NoOfSelfRef", "NoOfEmptyRef", "NoOfExternalRef",
     ]
 
-    def predict_url(self, url: str) -> Dict[str, Any]:
-        # Try both URL model variants
-        for model_name in ["PhiUSIILPhishingURL_xgboost", "PhiUSIILPhishingURL_random_forest"]:
+    def predict_url(self, url: str, model_type: str = "xgboost") -> Dict[str, Any]:
+        """
+        Predict if URL is phishing.
+        
+        Args:
+            url: URL to analyze
+            model_type: One of 'xgboost', 'random_forest', or 'distilbert'
+                       
+        Returns:
+            Dictionary with predictions and metadata
+        """
+        url_normalized = clean_text(url)
+        if not url_normalized:
+            raise ValueError("URL cannot be empty")
+        
+        logger.info(f"Model type requested: {model_type}")
+        
+        if model_type == "distilbert":
+            return self._predict_url_distilbert(url_normalized)
+        else:
+            # Default behavior for xgboost and random_forest
+            return self._predict_url_tree_models(url_normalized, model_type)
+    
+    def _extract_distilbert_features(self, url: str) -> tuple[float, float, float, float]:
+        """Extract the 4 features needed for DistilBERT: URLSimilarityIndex, IsHTTPS, URLCharProb, CharContinuationRate."""
+        url_similarity_index = self._find_best_url_similarity_index(
+            url,
+            length_window=self._DISTILBERT_USI_LENGTH_WINDOW,
+            candidate_limit=self._DISTILBERT_USI_CANDIDATE_LIMIT,
+        )
+        https_flag = float(1 if is_https(url) else 0)
+        url_char_prob = calculate_url_char_prob(url, self._url_char_prob_model)
+        char_continuation_rate = calculate_char_continuation_rate(url)
+
+        return url_similarity_index, https_flag, url_char_prob, char_continuation_rate
+
+    def _build_distilbert_text_input(
+        self,
+        url: str,
+        url_similarity_index: float,
+        https_flag: float,
+        url_char_prob: float,
+        continuation_rate: float,
+    ) -> str:
+        url_text_clean = clean_text(url)
+        return (
+            url_text_clean
+            + " URLSimilarityIndex= " + f"{url_similarity_index:.6f}"
+            + " IsHTTPS= " + str(int(https_flag))
+            + " URLCharProb= " + f"{url_char_prob:.6f}"
+            + " CharContinuationRate= " + f"{continuation_rate:.6f}"
+        )
+    
+    def _predict_url_distilbert(self, url: str) -> Dict[str, Any]:
+        """Predict URL using DistilBERT transformer model."""
+        if not TRANSFORMERS_AVAILABLE:
+            logger.error("transformers library not available for DistilBERT")
+            raise RuntimeError("DistilBERT model requires transformers library. Please install it.")
+        
+        try:
+            if self._distilbert_tokenizer is None or self._distilbert_model is None or self._distilbert_device is None:
+                self._load_distilbert_assets()
+
+            if self._distilbert_tokenizer is None or self._distilbert_model is None or self._distilbert_device is None:
+                raise RuntimeError(f"DistilBERT assets are not available in {self._distilbert_model_dir}")
+
+            # Extract the 4 features for DistilBERT
+            url_similarity_index, https_flag, url_char_prob, char_continuation_rate = self._extract_distilbert_features(url)
+            
+            # Log the URL before using the model
+            logger.info(f"DistilBERT URL input: {url}")
+            logger.info(
+                "DistilBERT extracted features - URLSimilarityIndex: %.6f, IsHTTPS: %s, URLCharProb: %.6f, CharContinuationRate: %.6f",
+                url_similarity_index,
+                int(https_flag),
+                url_char_prob,
+                char_continuation_rate,
+            )
+
+            # Build model input string exactly like notebook evaluation path.
+            url_with_features = self._build_distilbert_text_input(
+                url=url,
+                url_similarity_index=url_similarity_index,
+                https_flag=https_flag,
+                url_char_prob=url_char_prob,
+                continuation_rate=char_continuation_rate,
+            )
+            
+            logger.info(f"DistilBERT tokenizing: {url_with_features}")
+
+            inputs = self._distilbert_tokenizer(
+                url_with_features,
+                padding="max_length",
+                truncation=True,
+                max_length=self._DISTILBERT_MAX_LENGTH,
+                return_tensors="pt",
+            )
+            inputs = {key: val.to(self._distilbert_device) for key, val in inputs.items()}
+            
+            # Inference
+            with torch.no_grad():
+                outputs = self._distilbert_model(**inputs)
+                logits = outputs.logits
+                probs = torch.softmax(logits, dim=-1)
+            
+            # Extract prediction
+            prediction = int(torch.argmax(logits, dim=-1).item())
+            prob_legitimate = float(probs[0, 0].item())
+            prob_fraud = float(probs[0, 1].item())
+            confidence = prob_fraud if prediction == 1 else prob_legitimate
+
+            label = "Fraud" if prediction == 1 else "Legitimate"
+            uncertain = bool(max(prob_fraud, prob_legitimate) < 0.6)
+
+            features = {
+                "URLSimilarityIndex": round(url_similarity_index, 6),
+                "IsHTTPS": int(https_flag),
+                "URLCharProb": round(url_char_prob, 6),
+                "CharContinuationRate": round(char_continuation_rate, 6),
+            }
+            
+            logger.info(f"DistilBERT prediction: {label} (confidence: {confidence:.6f})")
+            
+            return {
+                "predictions": [prediction],
+                "labels": [label],
+                "confidence_scores": [round(confidence, 6)],
+                "prob_fraud": round(prob_fraud, 6),
+                "prob_legitimate": round(prob_legitimate, 6),
+                "phishing_probability": round(prob_fraud, 6),
+                "uncertain_flags": [uncertain],
+                "model_used": "distilbert",
+                "features": features,
+                "original_data": {"features": features},
+            }
+        except Exception as e:
+            logger.error(f"DistilBERT prediction failed: {e}")
+            raise RuntimeError(f"DistilBERT model inference failed: {str(e)}")
+    
+    def _predict_url_tree_models(self, url: str, preferred_model: str = "xgboost") -> Dict[str, Any]:
+        """Predict URL using tree-based models (XGBoost or Random Forest)."""
+        # Log the URL before using the model
+        logger.info(f"Tree model URL input: {url}")
+        
+        # Determine model loading order
+        if preferred_model == "random_forest":
+            model_order = ["PhiUSIILPhishingURL_random_forest", "PhiUSIILPhishingURL_xgboost"]
+        else:  # xgboost is default
+            model_order = ["PhiUSIILPhishingURL_xgboost", "PhiUSIILPhishingURL_random_forest"]
+        
+        model = None
+        loaded_model_name = None
+        
+        for model_name in model_order:
             try:
                 model = self.registry.load_model(model_name)
+                loaded_model_name = model_name
+                logger.info(f"URL prediction using model: {loaded_model_name}")
                 break
             except FileNotFoundError:
+                logger.debug(f"Model not found: {model_name}, trying next variant")
                 continue
         else:
-            logger.warning("No URL phishing model found, using fallback")
+            logger.warning("No URL phishing model found, using fallback random_forest")
             model = self._get_fallback_model("random_forest")
+            loaded_model_name = "fallback_random_forest"
         
         feature_values = self._extract_url_features(url)
         features = pd.DataFrame([feature_values], columns=self._URL_FEATURE_NAMES)
@@ -240,6 +681,7 @@ class PredictionService:
             "confidence_scores": [round(probability, 3)],
             "phishing_probability": round(phishing_prob, 3),
             "uncertain_flags": [uncertain],
+            "model_used": loaded_model_name,
             "original_data": {"features": {"url_length": len(url), "has_https": url.startswith("https")}},
         }
     
