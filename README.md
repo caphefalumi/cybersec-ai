@@ -30,6 +30,7 @@ A full-stack web application that uses machine learning models to detect cyberse
 - **Phishing Email Detection** - Classifies emails as legitimate or phishing attempts
 - **Credit Card Fraud Detection** - Detects fraudulent credit card transactions
 - **SMS Fraud Detection** - Identifies fraudulent SMS messages
+- **AI Chatbot Assistant** - Interactive cybersecurity assistant powered by Cloudflare AI (Nemotron-3-120B) with tool-calling capabilities for real-time threat analysis
 
 ---
 
@@ -39,7 +40,7 @@ A full-stack web application that uses machine learning models to detect cyberse
 apps/
 ├── web/          # React 19 + Vite + Tailwind CSS (frontend)
 ├── backend/      # FastAPI + ML models (Python API)
-└── worker/       # Cloudflare Worker + D1 (prediction history)
+└── worker/       # Cloudflare Worker + D1 + AI (prediction history & chatbot)
 ```
 
 ---
@@ -65,7 +66,8 @@ apps/
 │   │   │   │   ├── UploadPage.jsx
 │   │   │   │   ├── TextPage.jsx
 │   │   │   │   ├── URLPage.jsx
-│   │   │   │   └── HistoryPage.jsx
+│   │   │   │   ├── HistoryPage.jsx
+│   │   │   │   └── ChatbotPage.jsx
 │   │   │   └── services/
 │   │   │       └── api.js          # Axios API client
 │   │   ├── package.json
@@ -117,7 +119,8 @@ apps/
 │   │   │   │   ├── UploadPage.jsx
 │   │   │   │   ├── TextPage.jsx
 │   │   │   │   ├── URLPage.jsx
-│   │   │   │   └── HistoryPage.jsx
+│   │   │   │   ├── HistoryPage.jsx
+│   │   │   │   └── ChatbotPage.jsx
 │   │   │   └── services/
 │   │   │       └── api.js          # Axios API client
 │   │   ├── package.json
@@ -163,6 +166,8 @@ apps/
 | Frontend | React 19, Vite, Tailwind CSS v4, Chart.js, React Router v7 |
 | Backend | FastAPI 0.104, Uvicorn, uv, scikit-learn, XGBoost, PyTorch |
 | History Store | Cloudflare Worker (Hono), D1 (SQLite), Wrangler |
+| AI Chatbot | Cloudflare AI (Nemotron-3-120B), Tool Calling, Function Execution |
+| Authentication | Auth0 (OAuth 2.0, Google Sign-In) |
 | HTTP Client | Axios |
 
 ---
@@ -215,6 +220,7 @@ API docs available at `http://localhost:8000/docs`.
 | `POST` | `/api/upload` | Upload CSV for batch prediction |
 | `POST` | `/api/predict/url` | Predict single URL |
 | `POST` | `/api/predict/text` | Predict email/SMS text |
+| `POST` | `/api/chatbot` | AI chatbot with tool-calling for threat analysis |
 | `GET` | `/health` | Health check |
 
 Rate limiting: 100 requests/minute per IP.
@@ -235,7 +241,7 @@ Models are auto-loaded and cached on first use. Fallback models are used if file
 
 ---
 
-### History Worker (Cloudflare + Hono)
+### History Worker (Cloudflare + Hono + AI)
 
 ```bash
 cd apps/worker
@@ -248,11 +254,9 @@ npx wrangler d1 create cybersec-history
 # Apply schema
 npx wrangler d1 execute cybersec-history --local --file=schema.sql
 
-# Run locally
-npx wrangler dev
+# Deploy to Cloudflare
+npx wrangler deploy
 ```
-
-Worker runs at `http://localhost:8787`.
 
 **Endpoints:**
 
@@ -265,6 +269,32 @@ Worker runs at `http://localhost:8787`.
 | `GET` | `/health` | Health check |
 
 Stores up to 100 most recent predictions.
+
+---
+
+## AI Chatbot
+
+The application includes an intelligent cybersecurity assistant powered by Cloudflare AI:
+
+**Features:**
+- **Natural Language Interface** - Ask questions about URLs, emails, SMS messages, and security threats
+- **Tool Calling** - Automatically invokes ML models to analyze content when needed
+- **Real-time Analysis** - Integrates with backend prediction services for live threat detection
+- **Context-Aware** - Maintains conversation history for better understanding
+
+**Available Tools:**
+- `analyze_url` - Analyzes URLs for phishing/malicious indicators
+- `analyze_text` - Analyzes email/SMS content for fraud patterns
+
+**Model:** Cloudflare AI Nemotron-3-120B with function calling capabilities
+
+**Usage:**
+1. Navigate to the Chatbot page in the dashboard
+2. Ask questions like:
+   - "Is this URL safe: https://example.com?"
+   - "Check this email for phishing: [paste email content]"
+   - "What are the signs of a phishing email?"
+3. The chatbot will automatically use tools when needed and provide detailed analysis
 
 ---
 
