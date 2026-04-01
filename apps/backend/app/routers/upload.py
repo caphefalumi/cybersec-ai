@@ -41,6 +41,9 @@ async def upload_csv(request: Request) -> JSONResponse:
             
             contents = await file.read()
             df = pd.read_csv(io.BytesIO(contents))
+            logger.info(f"Parsed {file.filename} file successfully")
+            logger.info(f"CSV columns: {df.columns.tolist()}")
+            logger.info(f"CSV shape: {df.shape}")
         except ImportError:
             logger.warning("pandas not available, returning fallback response")
             return JSONResponse(content={

@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { D1Database } from '@cloudflare/workers-types';
 import { createWorkersAI } from 'workers-ai-provider';
-import { generateText, tool } from 'ai';
+import { generateText, streamText, tool } from 'ai';
 
 type Env = {
   AI: Fetcher;
@@ -186,22 +186,193 @@ function tryParse(str: string) {
   }
 }
 
+// ── Prediction Endpoints ─────────────────────────────────────────────────────
+
+const PREDICTION_PROMPT = `You are a cybersecurity AI model that analyzes URLs, emails, and SMS messages for phishing and fraud.
+
+You must respond with ONLY a valid JSON object in this exact format:
+
+{
+  "prediction": 0 or 1,
+  "label": "Safe" or "Phishing" or "Fraud" or "Legitimate",
+  "confidence_score": 0.0-1.0,
+  "is_uncertain": true/false,
+  "risk_level": "low" or "medium" or "high",
+  "analysis": "Brief explanation of your decision"
+}
+
+Analysis guidelines:
+- prediction: 0 = safe/legitimate, 1 = phishing/fraud
+- confidence_score: Your confidence in the prediction (0.0 to 1.0)
+- is_uncertain: true if confidence < 0.6
+- risk_level: "low" (confidence < 0.4), "medium" (0.4-0.7), "high" (> 0.7)
+- analysis: 1-2 sentences explaining key indicators
+
+For URLs, check:
+- IP addresses in domain, suspicious keywords (login, verify, secure), URL shorteners, misspellings, excessive subdomains
+
+For text/email/SMS, check:
+- Urgency tactics, requests for credentials, suspicious links, poor grammar, generic greetings, too-good-to-be-true offers
+
+Be decisive and provide clear risk assessment.`;
+
+app.post('/api/predict/url', async (c) => {
+  try {
+    const body = await c.req.json();
+    const url = body.url || '';
+    const model_type = body.model_type || 'xgboost';
+    
+    if (!url) {
+      return c.json({ error: 'Missing URL' }, 400);
+    }
+    
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      return c.json({ error: 'URL must start with http:// or https://' }, 400);
+    }
+    
+    const env = c.env;
+    const workersai = createWorkersAI({ binding: env.AI as any });
+    
+    const result = await generateText({
+      model: workersai('@cf/nvidia/nemotron-3-120b-a12b') as any,
+      system: PREDICTION_PROMPT,
+      messages: [{ role: 'user', content: `Analyze this URL for phishing using ${model_type} model approach: ${url}` }]
+    });
+    
+    let parsed;
+    try {
+      parsed = JSON.parse(result.text);
+    } catch {
+      // Fallback if AI doesn't return valid JSON
+      parsed = {
+        prediction: 0,
+        label: 'Unknown',
+        confidence_score: 0.5,
+        is_uncertain: true,
+        risk_level: 'medium',
+        analysis: 'Unable to analyze URL'
+      };
+    }
+    
+    return c.json({
+      status: 'success',
+      url: url,
+      prediction: parsed.prediction,
+      label: parsed.label,
+      confidence_score: parsed.confidence_score,
+      is_uncertain: parsed.is_uncertain,
+      risk_level: parsed.risk_level,
+      risk_indicators: { analysis: parsed.analysis },
+      model_used: model_type
+    });
+  } catch (error: any) {
+    console.error('URL prediction error:', error);
+    return c.json({ error: error.message }, 500);
+  }
+});
+
+app.post('/api/predict/text', async (c) => {
+  try {
+    const body = await c.req.json();
+    const text = body.text || '';
+    const input_type = body.input_type || 'email';
+    
+    if (!text) {
+      return c.json({ error: 'Missing text' }, 400);
+    }
+    
+    if (text.length < 10) {
+      return c.json({ error: 'Text too short (min 10 characters)' }, 400);
+    }
+    
+    const env = c.env;
+    const workersai = createWorkersAI({ binding: env.AI as any });
+    
+    const result = await generateText({
+      model: workersai('@cf/nvidia/nemotron-3-120b-a12b') as any,
+      system: PREDICTION_PROMPT,
+      messages: [{ role: 'user', content: `Analyze this ${input_type} for phishing/fraud:\n\n${text}` }]
+    });
+    
+    let parsed;
+    try {
+      parsed = JSON.parse(result.text);
+    } catch {
+      // Fallback if AI doesn't return valid JSON
+      parsed = {
+        prediction: 0,
+        label: 'Unknown',
+        confidence_score: 0.5,
+        is_uncertain: true,
+        risk_level: 'medium',
+        analysis: 'Unable to analyze text',
+        suspicious_keywords: []
+      };
+    }
+    
+    const text_display = text.length > 200 ? text.substring(0, 200) + '...' : text;
+    
+    return c.json({
+      status: 'success',
+      text: text_display,
+      input_type: input_type,
+      prediction: parsed.prediction,
+      label: parsed.label,
+      confidence_score: parsed.confidence_score,
+      is_uncertain: parsed.is_uncertain,
+      suspicious_keywords: parsed.suspicious_keywords || []
+    });
+  } catch (error: any) {
+    console.error('Text prediction error:', error);
+    return c.json({ error: error.message }, 500);
+  }
+});
+
 // ── AI Chatbot ───────────────────────────────────────────────────────────────
 
-const CYBERSECURITY_PROMPT = `You are CyberSec AI - an expert cybersecurity assistant specializing in:
-- Phishing URL detection and analysis
-- Email fraud identification
-- Credit card fraud detection
-- SMS/Message scam detection
-- Security best practices
+const CYBERSECURITY_PROMPT = `You are a cybersecurity expert helping users identify phishing, fraud, and security threats.
 
-You have access to tools to analyze URLs and text for security threats. When a user provides a URL, text, or asks about security, use the appropriate tool to help them.
+When analyzing URLs or text content, you must respond with ONLY a JSON object in this exact format:
 
-Available tools:
-- analyze_url: Analyze a URL for phishing/malicious indicators
-- analyze_text: Analyze text (email, SMS) for phishing/fraud
+For URL analysis:
+{
+  "tool_results": [{
+    "tool": "analyze_url",
+    "result": {
+      "url": "the URL",
+      "is_phishing": true/false,
+      "risk_level": "low/medium/high",
+      "confidence": 0.0-1.0,
+      "analysis": "Brief explanation of why this URL is suspicious or safe"
+    }
+  }],
+  "response": "User-friendly explanation with security recommendations"
+}
 
-Always use tools when user provides content to analyze. Provide clear, helpful results.`;
+For text/email/SMS analysis:
+{
+  "tool_results": [{
+    "tool": "analyze_text",
+    "result": {
+      "text_type": "email/sms",
+      "is_phishing": true/false,
+      "risk_level": "low/medium/high",
+      "confidence": 0.0-1.0,
+      "suspicious_keywords": ["keyword1", "keyword2"],
+      "analysis": "Brief explanation of findings"
+    }
+  }],
+  "response": "User-friendly explanation with security recommendations"
+}
+
+For general questions, provide clear, actionable guidance using bullet points or tables.
+
+Analysis criteria:
+- URLs: Check for IP addresses, suspicious keywords (login, verify, secure), URL shorteners, misspellings, excessive subdomains
+- Text: Look for urgency tactics, requests for credentials, suspicious links, poor grammar, generic greetings, too-good-to-be-true offers
+- Risk levels: low (0-0.4), medium (0.4-0.7), high (0.7-1.0)
+
+Keep responses concise and practical.`;
 
 const TOOL_DEFINITIONS = [
   {
@@ -343,6 +514,129 @@ function analyzeText(text: string, textType: string = 'email'): object {
   };
 }
 
+app.post('/api/chatbot/stream', async (c) => {
+  try {
+    const body = await c.req.json();
+    const userMessage = body.message || '';
+    
+    if (!userMessage.trim()) {
+      return c.json({ error: 'Empty message' }, 400);
+    }
+    
+    const env = c.env;
+    const workersai = createWorkersAI({ binding: env.AI as any });
+    
+    // Detect if this is URL or text analysis request
+    const hasUrl = /https?:\/\/[^\s]+/i.test(userMessage);
+    const hasTextAnalysisKeywords = userMessage.toLowerCase().includes('email') || 
+                                     userMessage.toLowerCase().includes('sms') || 
+                                     userMessage.toLowerCase().includes('message') ||
+                                     userMessage.toLowerCase().includes('check this');
+    const isGeneralQuestion = userMessage.toLowerCase().includes('how') || 
+                              userMessage.toLowerCase().includes('what') || 
+                              userMessage.toLowerCase().includes('tips') || 
+                              userMessage.toLowerCase().includes('best practice') || 
+                              userMessage.toLowerCase().includes('identify');
+    
+    // Determine if we need structured analysis
+    const needsAnalysis = (hasUrl || (hasTextAnalysisKeywords && !isGeneralQuestion)) && userMessage.length > 10;
+    
+    let systemPrompt = CYBERSECURITY_PROMPT;
+    if (needsAnalysis) {
+      if (hasUrl) {
+        const urlMatch = userMessage.match(/https?:\/\/[^\s]+/i);
+        systemPrompt += `\n\nThe user is asking you to analyze this URL: ${urlMatch?.[0]}. You MUST respond with a JSON object containing tool_results and response fields as specified above.`;
+      } else {
+        systemPrompt += `\n\nThe user is asking you to analyze text/email/SMS content. You MUST respond with a JSON object containing tool_results and response fields as specified above.`;
+      }
+    }
+    
+    const result = await streamText({
+      model: workersai('@cf/nvidia/nemotron-3-120b-a12b') as any,
+      system: systemPrompt,
+      messages: [{ role: 'user', content: userMessage }],
+    });
+    
+    // Convert AI SDK stream to SSE format
+    const stream = result.toTextStreamResponse();
+    const reader = stream.body?.getReader();
+    
+    if (!reader) {
+      return c.json({ error: 'Failed to create stream' }, 500);
+    }
+    
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    
+    const readableStream = new ReadableStream({
+      async start(controller) {
+        try {
+          let fullResponse = '';
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) {
+              // Try to parse as JSON if it's an analysis response
+              let finalData;
+              try {
+                const parsed = JSON.parse(fullResponse);
+                if (parsed.tool_results && parsed.response) {
+                  // AI returned structured analysis
+                  finalData = JSON.stringify({
+                    response: parsed.response,
+                    tool_results: parsed.tool_results,
+                    sources: [],
+                    done: true
+                  });
+                } else {
+                  // Regular response
+                  finalData = JSON.stringify({
+                    response: fullResponse,
+                    tool_results: [],
+                    sources: [],
+                    done: true
+                  });
+                }
+              } catch {
+                // Not JSON, treat as regular text
+                finalData = JSON.stringify({
+                  response: fullResponse,
+                  tool_results: [],
+                  sources: [],
+                  done: true
+                });
+              }
+              
+              controller.enqueue(encoder.encode(`data: ${finalData}\n\n`));
+              controller.close();
+              break;
+            }
+            
+            const chunk = decoder.decode(value, { stream: true });
+            fullResponse += chunk;
+            
+            // Send chunk as SSE
+            const chunkData = JSON.stringify({ response: chunk, done: false });
+            controller.enqueue(encoder.encode(`data: ${chunkData}\n\n`));
+          }
+        } catch (error) {
+          controller.error(error);
+        }
+      }
+    });
+    
+    return new Response(readableStream, {
+      headers: {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        'Connection': 'keep-alive'
+      }
+    });
+  } catch (error: any) {
+    console.error('Chatbot stream error:', error);
+    return c.json({ error: error.message }, 500);
+  }
+});
+
 app.post('/api/chatbot', async (c) => {
   try {
     const body = await c.req.json();
@@ -355,47 +649,50 @@ app.post('/api/chatbot', async (c) => {
     const env = c.env;
     const workersai = createWorkersAI({ binding: env.AI as any });
     
+    // Detect if this is URL or text analysis request
     const hasUrl = /https?:\/\/[^\s]+/i.test(userMessage);
-    const isUrlCheck = hasUrl || userMessage.toLowerCase().includes('check') && (userMessage.toLowerCase().includes('url') || userMessage.toLowerCase().includes('phishing') || userMessage.toLowerCase().includes('safe'));
+    const hasTextAnalysisKeywords = userMessage.toLowerCase().includes('email') || 
+                                     userMessage.toLowerCase().includes('sms') || 
+                                     userMessage.toLowerCase().includes('message') ||
+                                     userMessage.toLowerCase().includes('check this');
+    const isGeneralQuestion = userMessage.toLowerCase().includes('how') || 
+                              userMessage.toLowerCase().includes('what') || 
+                              userMessage.toLowerCase().includes('tips') || 
+                              userMessage.toLowerCase().includes('best practice') || 
+                              userMessage.toLowerCase().includes('identify');
     
-    let urlAnalysis = null;
-    if (hasUrl) {
-      const urlMatch = userMessage.match(/https?:\/\/[^\s]+/i);
-      if (urlMatch) {
-        urlAnalysis = analyzeUrl(urlMatch[0]);
+    // Determine if we need structured analysis
+    const needsAnalysis = (hasUrl || (hasTextAnalysisKeywords && !isGeneralQuestion)) && userMessage.length > 10;
+    
+    let systemPrompt = CYBERSECURITY_PROMPT;
+    if (needsAnalysis) {
+      if (hasUrl) {
+        const urlMatch = userMessage.match(/https?:\/\/[^\s]+/i);
+        systemPrompt += `\n\nThe user is asking you to analyze this URL: ${urlMatch?.[0]}. You MUST respond with a JSON object containing tool_results and response fields as specified above.`;
+      } else {
+        systemPrompt += `\n\nThe user is asking you to analyze text/email/SMS content. You MUST respond with a JSON object containing tool_results and response fields as specified above.`;
       }
     }
     
-    const hasText = userMessage.length > 20 && !hasUrl;
-    const isTextCheck = userMessage.toLowerCase().includes('email') || userMessage.toLowerCase().includes('sms') || userMessage.toLowerCase().includes('message');
-    const isGeneralQuestion = userMessage.toLowerCase().includes('how') || userMessage.toLowerCase().includes('what') || userMessage.toLowerCase().includes('tips') || userMessage.toLowerCase().includes('best practice') || userMessage.toLowerCase().includes('identify');
+    const result = await generateText({
+      model: workersai('@cf/nvidia/nemotron-3-120b-a12b') as any,
+      system: systemPrompt,
+      messages: [{ role: 'user', content: userMessage }]
+    });
     
-    let textAnalysis = null;
-    if (hasText && isTextCheck && !isGeneralQuestion) {
-      textAnalysis = analyzeText(userMessage, userMessage.toLowerCase().includes('sms') ? 'sms' : 'email');
-    }
+    let responseText = result.text;
+    let toolResults = [];
     
-    let responseText = '';
-    
-    if (urlAnalysis) {
-      responseText = `URL Analysis Result:\n${urlAnalysis.analysis}\n\nRisk Level: ${urlAnalysis.risk_level.toUpperCase()}\nConfidence: ${(urlAnalysis.confidence * 100).toFixed(1)}%`;
-    } else if (textAnalysis) {
-      responseText = `Text Analysis Result:\n${textAnalysis.analysis}\n\nRisk Level: ${textAnalysis.risk_level.toUpperCase()}\nConfidence: ${(textAnalysis.confidence * 100).toFixed(1)}%${textAnalysis.suspicious_keywords?.length ? `\nSuspicious Keywords: ${textAnalysis.suspicious_keywords.join(', ')}` : ''}`;
-    } else {
-      const result = await generateText({
-        model: workersai('@cf/nvidia/nemotron-3-120b-a12b') as any,
-        system: CYBERSECURITY_PROMPT,
-        messages: [{ role: 'user', content: userMessage }]
-      });
-      responseText = result.text;
-    }
-    
-    const toolResults = [];
-    if (urlAnalysis) {
-      toolResults.push({ tool: 'analyze_url', result: urlAnalysis });
-    }
-    if (textAnalysis) {
-      toolResults.push({ tool: 'analyze_text', result: textAnalysis });
+    // Try to parse as JSON if it's an analysis response
+    try {
+      const parsed = JSON.parse(responseText);
+      if (parsed.tool_results && parsed.response) {
+        // AI returned structured analysis
+        toolResults = parsed.tool_results;
+        responseText = parsed.response;
+      }
+    } catch {
+      // Not JSON, treat as regular text response
     }
     
     return c.json({

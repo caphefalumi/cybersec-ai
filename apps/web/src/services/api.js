@@ -48,8 +48,8 @@ export const uploadCSV = async (file, modelType = 'random_forest') => {
   return response.data;
 };
 
-export const predictURL = async (url) => {
-  const response = await workerApi.post('/api/predict/url', { url });
+export const predictURL = async (url, modelType = 'xgboost') => {
+  const response = await workerApi.post('/api/predict/url', { url, model_type: modelType });
   return response.data;
 };
 
@@ -87,6 +87,56 @@ export const sendChatMessage = async (message, history = []) => {
     history,
   });
   return response.data;
+};
+
+export const streamChatMessage = async (message, onChunk, onDone) => {
+  const response = await fetch(`${import.meta.env.VITE_WORKER_URL || 'https://cybersec-history-worker.dangduytoan13l.workers.dev'}/api/chatbot/stream`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, history: [] }),
+  });
+  
+  if (!response.ok) {
+    throw new Error(`HTTP error! status: ${response.status}`);
+  }
+  
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    
+    buffer += decoder.decode(value, { stream: true });
+    
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+    
+    for (const line of lines) {
+      if (line.startsWith('data: ')) {
+        try {
+          const data = JSON.parse(line.slice(6));
+          if (data.done) {
+            if (onDone) onDone(data);
+          } else if (data.response) {
+            if (onChunk) onChunk(data.response);
+          }
+        } catch (e) {
+          // Skip malformed JSON
+        }
+      }
+    }
+  }
+  
+  if (buffer.startsWith('data: ')) {
+    try {
+      const data = JSON.parse(buffer.slice(6));
+      if (onDone) onDone(data);
+    } catch (e) {
+      // Skip malformed JSON
+    }
+  }
 };
 
 export default api;

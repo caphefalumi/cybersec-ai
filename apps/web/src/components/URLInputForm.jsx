@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { predictURL } from '../services/api';
 import {
   LinkIcon,
@@ -10,9 +10,22 @@ import ErrorMessage from './ErrorMessage';
 
 function URLInputForm({ onSuccess }) {
   const [url, setUrl] = useState('');
+  const [selectedModel, setSelectedModel] = useState('xgboost');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [isValid, setIsValid] = useState(false);
+  const [elapsedTime, setElapsedTime] = useState(0);
+  const [startTime, setStartTime] = useState(null);
+
+  useEffect(() => {
+    let interval;
+    if (loading && startTime) {
+      interval = setInterval(() => {
+        setElapsedTime(Math.round((Date.now() - startTime) / 100) / 10);
+      }, 100);
+    }
+    return () => clearInterval(interval);
+  }, [loading, startTime]);
 
   const validateURL = (value) => /^https?:\/\/.+/i.test(value);
 
@@ -33,23 +46,24 @@ function URLInputForm({ onSuccess }) {
     e.preventDefault();
     if (!url.trim()) { setError('Please enter a URL'); return; }
     if (!isValid) { setError('Please enter a valid URL'); return; }
-    setLoading(true); setError('');
+    setLoading(true); 
+    setError('');
+    setStartTime(Date.now());
+    setElapsedTime(0);
+    
     try {
-      const result = await predictURL(url);
+      const result = await predictURL(url, selectedModel);
       setLoading(false);
-      if (onSuccess) onSuccess(result);
-      setUrl(''); setIsValid(false);
+      if (onSuccess) onSuccess({ ...result, elapsed_time: elapsedTime });
+      setUrl(''); 
+      setIsValid(false);
+      setElapsedTime(0);
     } catch (err) {
       setLoading(false);
       setError(err.message || 'Failed to analyze URL');
+      setElapsedTime(0);
     }
   };
-
-  const inputBorderClass = url.trim()
-    ? isValid
-      ? 'border-success focus:ring-success/20 focus:border-success'
-      : 'border-danger focus:ring-danger/20 focus:border-danger'
-    : 'border-sky-200 focus:border-primary focus:ring-primary/20 hover:border-primary/50';
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
@@ -74,12 +88,14 @@ function URLInputForm({ onSuccess }) {
             aria-invalid={!!error}
             className={`block w-full pl-11 pr-11 py-3 border-2 rounded-xl bg-surface text-text placeholder-text-muted focus:outline-none focus:ring-2 transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed ${inputBorderClass}`}
           />
-          {url.trim() && (
+          {url.trim() && isValid && !loading && (
             <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
-              {isValid
-                ? <CheckCircleIcon className="w-5 h-5 text-success" />
-                : <ExclamationCircleIcon className="w-5 h-5 text-danger" />
-              }
+              <CheckCircleIcon className="w-5 h-5 text-success" />
+            </div>
+          )}
+          {loading && (
+            <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
+              <div className="w-5 h-5 border-2 border-primary/30 border-t-primary rounded-full animate-spin"></div>
             </div>
           )}
         </div>
@@ -91,7 +107,31 @@ function URLInputForm({ onSuccess }) {
         )}
       </div>
 
+      <div>
+        <label htmlFor="model-select" className="block text-sm font-semibold text-text mb-2">
+          Model Selection
+        </label>
+        <select
+          id="model-select"
+          value={selectedModel}
+          onChange={(e) => setSelectedModel(e.target.value)}
+          disabled={loading}
+          className="block w-full px-4 py-3 border-2 border-sky-200 rounded-xl bg-surface text-text focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed hover:border-primary/50 cursor-pointer"
+        >
+          <option value="xgboost">XGBoost Model</option>
+          <option value="random_forest">Random Forest Model</option>
+          <option value="distilbert">DistilBERT Model</option>
+        </select>
+      </div>
+
       {error && <ErrorMessage message={error} />}
+
+      {loading && (
+        <div className="flex items-center justify-center gap-3 p-4 bg-blue-50 rounded-xl">
+          <div className="w-5 h-5 border-2 border-primary/30 border-t-primary rounded-full animate-spin"></div>
+          <span className="text-sm font-medium text-primary animate-pulse">Analyzing... {elapsedTime}s</span>
+        </div>
+      )}
 
       <button
         type="submit"

@@ -105,6 +105,40 @@ function PredictionResult({ result, type }) {
         <DoughnutChart confidence={result.confidence_score} label={result.label} type={type} />
       </div>
 
+      {/* URL Display */}
+      {type === 'url' && result.url && (
+        <div className="mb-6 p-4 bg-gray-50 border border-gray-200 rounded-xl">
+          <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-2">URL Verified</p>
+          <p className="text-sm text-text font-mono break-all">{result.url}</p>
+        </div>
+      )}
+
+      {/* Model Information */}
+      {(result.model_used || result.elapsed_time) && (
+        <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-xl">
+          <div className="grid grid-cols-2 gap-4">
+            {result.model_used && (
+              <div>
+                <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide">Model Used</p>
+                <p className="text-sm font-semibold text-blue-900 mt-1">
+                  {result.model_used === 'PhiUSIILPhishingURL_xgboost' && 'XGBoost'}
+                  {result.model_used === 'PhiUSIILPhishingURL_random_forest' && 'Random Forest'}
+                  {result.model_used === 'fallback_random_forest' && 'Random Forest (Fallback)'}
+                  {result.model_used === 'distilbert' && 'DistilBERT'}
+                  {!['PhiUSIILPhishingURL_xgboost', 'PhiUSIILPhishingURL_random_forest', 'fallback_random_forest', 'distilbert'].includes(result.model_used) && result.model_used}
+                </p>
+              </div>
+            )}
+            {result.elapsed_time && (
+              <div>
+                <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide">Analysis Time</p>
+                <p className="text-sm font-semibold text-blue-900 mt-1">{result.elapsed_time}s</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Uncertain warning */}
       {result.is_uncertain && (
         <div className="mb-6 p-4 bg-warning/5 border border-warning/20 rounded-xl flex items-start gap-3" role="alert">

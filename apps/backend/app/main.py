@@ -74,11 +74,10 @@ async def log_requests(request: Request, call_next):
     logger.info(f"{request.method} {request.url.path} - {response.status_code} - {duration:.3f}s")
     return response
 
-from .routers.predict import predict_url, predict_text
+from .routers.predict import router as predict_router
 from .routers.upload import upload_csv
 
-app.add_api_route("/api/predict/url", predict_url, methods=["POST"])
-app.add_api_route("/api/predict/text", predict_text, methods=["POST"])
+app.include_router(predict_router)
 app.add_api_route("/api/upload", upload_csv, methods=["POST"])
 
 

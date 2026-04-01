@@ -11,7 +11,7 @@ import {
   ChevronDoubleRightIcon,
   ArrowRightOnRectangleIcon,
   ShieldCheckIcon,
-  RobotIcon
+  SparklesIcon
 } from '@heroicons/react/24/outline';
 
 export default function DashboardLayout() {
@@ -25,7 +25,7 @@ export default function DashboardLayout() {
     { path: '/dashboard/upload', label: 'CSV Upload', icon: DocumentChartBarIcon },
     { path: '/dashboard/url', label: 'URL Check', icon: LinkIcon },
     { path: '/dashboard/text', label: 'Text Check', icon: ChatBubbleLeftRightIcon },
-    { path: '/dashboard/chatbot', label: 'AI Chat', icon: RobotIcon },
+    { path: '/dashboard/chatbot', label: 'AI Chat', icon: SparklesIcon },
     { path: '/dashboard/history', label: 'History', icon: ClockIcon },
   ];
 
@@ -93,8 +93,12 @@ export default function DashboardLayout() {
               onClick={() => setIsProfileOpen(!isProfileOpen)}
               className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-primary/10 transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
             >
-              <div className="w-10 h-10 rounded-full bg-primary text-white font-semibold flex items-center justify-center">
-                {user?.name?.[0]?.toUpperCase() || 'U'}
+              <div className="w-10 h-10 rounded-full bg-primary text-white font-semibold flex items-center justify-center overflow-hidden">
+                {user?.picture ? (
+                  <img src={user.picture} alt={user?.name || 'User'} className="w-full h-full object-cover" />
+                ) : (
+                  <span>{user?.name?.[0]?.toUpperCase() || 'U'}</span>
+                )}
               </div>
               {isSidebarOpen && (
                 <div className="flex-1 text-left">
