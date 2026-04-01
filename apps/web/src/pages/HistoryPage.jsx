@@ -75,19 +75,13 @@ function HistoryPage() {
 
     if (inputType === 'url') {
       const isSafe = summary.prediction === 0;
-      const confidence = summary.confidence !== undefined 
-        ? (summary.confidence * 100).toFixed(0)
-        : ((1 - (meta.prob_fraud || 0)) * 100).toFixed(0);
       return (
         <div className="space-y-1">
           <div className="flex items-center gap-2 flex-wrap">
             <span className={`px-2 py-0.5 rounded text-xs font-medium ${
               isSafe ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
             }`}>
-              {summary.label || 'Unknown'}
-            </span>
-            <span className="text-xs text-gray-500">
-              {confidence}% conf
+              {isSafe ? 'Safe' : 'Phishing'}
             </span>
           </div>
           <div className="text-xs text-gray-500 break-all" title={summary.url}>
@@ -99,19 +93,13 @@ function HistoryPage() {
 
     if (inputType === 'text') {
       const isSafe = summary.prediction === 0;
-      const confidence = summary.confidence !== undefined 
-        ? (summary.confidence * 100).toFixed(0)
-        : ((1 - (meta.prob_fraud || 0)) * 100).toFixed(0);
       return (
         <div className="space-y-1">
           <div className="flex items-center gap-2 flex-wrap">
             <span className={`px-2 py-0.5 rounded text-xs font-medium ${
               isSafe ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
             }`}>
-              {summary.label || 'Unknown'}
-            </span>
-            <span className="text-xs text-gray-500">
-              {confidence}% conf
+              {isSafe ? 'Safe' : 'Phishing'}
             </span>
           </div>
           <div className="text-xs text-gray-500 break-all">
@@ -151,43 +139,43 @@ function HistoryPage() {
   const renderConfidence = (pred) => {
     const meta = pred.metadata || {};
     const summary = pred.result_summary || {};
-    const probFraud = meta.prob_fraud;
+    const prediction = summary.prediction;
     const confidence = summary.confidence;
+    const probFraud = meta.prob_fraud;
+    const probLegitimate = meta.prob_legitimate;
     
-    if (confidence !== undefined) {
-      const percentage = (confidence * 100).toFixed(0);
-      return (
-        <div className="flex items-center gap-2">
-          <div className="w-16 bg-gray-200 rounded-full h-1.5">
-            <div 
-              className={`h-1.5 rounded-full ${
-                confidence < 0.5 ? 'bg-green-500' : 'bg-red-500'
-              }`}
-              style={{ width: `${(confidence * 100)}%` }}
-            />
-          </div>
-          <span className="text-xs text-gray-600">{percentage}%</span>
-        </div>
-      );
+    let percentage;
+    let isSafe;
+    
+    if (prediction !== undefined) {
+      isSafe = prediction === 0;
+      percentage = isSafe 
+        ? (probLegitimate !== undefined ? probLegitimate : confidence)
+        : (probFraud !== undefined ? probFraud : confidence);
+    } else if (probFraud !== undefined && probFraud !== null) {
+      percentage = 1 - probFraud;
+      isSafe = probFraud < 0.5;
+    } else if (confidence !== undefined) {
+      percentage = confidence;
+      isSafe = confidence >= 0.5;
+    } else {
+      return <span className="text-xs text-gray-400">-</span>;
     }
     
-    if (probFraud !== undefined && probFraud !== null) {
-      const safePercent = ((1 - probFraud) * 100).toFixed(0);
-      return (
-        <div className="flex items-center gap-2">
-          <div className="w-16 bg-gray-200 rounded-full h-1.5">
-            <div 
-              className={`h-1.5 rounded-full ${
-                probFraud > 0.5 ? 'bg-red-500' : 'bg-green-500'
-              }`}
-              style={{ width: `${(Math.max(probFraud, 1 - probFraud) * 100)}%` }}
-            />
-          </div>
-          <span className="text-xs text-gray-600">{safePercent}%</span>
+    const percentValue = (percentage || 0) * 100;
+    const color = isSafe ? 'bg-green-500' : 'bg-red-500';
+    
+    return (
+      <div className="flex items-center gap-2">
+        <div className="w-16 bg-gray-200 rounded-full h-1.5">
+          <div 
+            className={`h-1.5 rounded-full ${color}`}
+            style={{ width: `${percentValue}%` }}
+          />
         </div>
-      );
-    }
-    return <span className="text-xs text-gray-400">-</span>;
+        <span className="text-xs text-gray-600">{percentValue.toFixed(0)}%</span>
+      </div>
+    );
   };
 
   return (
