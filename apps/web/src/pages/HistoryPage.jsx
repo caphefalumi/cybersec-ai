@@ -231,22 +231,22 @@ function HistoryPage() {
               <table className="min-w-full">
                 <thead>
                   <tr className="bg-gray-50 border-b border-gray-200">
-                    <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                    <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider w-40">
                       Time
                     </th>
-                    <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                    <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider w-20">
                       Type
                     </th>
-                    <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider hidden md:table-cell">
+                    <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider hidden md:table-cell w-40">
                       Model
                     </th>
-                    <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider hidden lg:table-cell">
+                    <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider hidden lg:table-cell w-28">
                       Confidence
                     </th>
                     <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
                       Result
                     </th>
-                    <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                    <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider w-20">
                       Action
                     </th>
                   </tr>
@@ -254,24 +254,24 @@ function HistoryPage() {
                 <tbody className="divide-y divide-gray-100">
                   {predictions.map((pred) => (
                     <tr key={pred.id} className="hover:bg-gray-50 transition-colors">
-                      <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap text-xs md:text-sm text-gray-700">
+                      <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap text-xs md:text-sm text-gray-700 w-40">
                         {formatDate(pred.timestamp)}
                       </td>
-                      <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap">
+                      <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap w-20">
                         <span className={`inline-flex items-center px-2 md:px-3 py-1 rounded-lg text-xs font-semibold ${getTypeStyles(pred.input_type)}`}>
                           {pred.input_type.toUpperCase()}
                         </span>
                       </td>
-                      <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap text-xs md:text-sm text-gray-700 hidden md:table-cell">
+                      <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap text-xs md:text-sm text-gray-700 hidden md:table-cell w-40">
                         {pred.model_used}
                       </td>
-                      <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap hidden lg:table-cell">
+                      <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap hidden lg:table-cell w-28">
                         {renderConfidence(pred)}
                       </td>
                       <td className="px-3 md:px-6 py-3 md:py-4 text-xs md:text-sm text-gray-700">
                         {renderResult(pred)}
                       </td>
-                      <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap text-xs md:text-sm">
+                      <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap text-xs md:text-sm w-20">
                         <button
                           onClick={() => handleDelete(pred.id)}
                           className="inline-flex items-center gap-1 px-2 md:px-3 py-1.5 text-red-700 font-medium hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
