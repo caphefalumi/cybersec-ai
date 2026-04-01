@@ -1,18 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import TextInputForm from '../components/TextInputForm';
 import PredictionResult from '../components/PredictionResult';
 
 function TextPage() {
   const [result, setResult] = useState(null);
-  const [initialType, setInitialType] = useState('email');
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const type = params.get('type');
-    if (type === 'sms' || type === 'email') {
-      setInitialType(type);
-    }
-  }, []);
+  
+  const params = new URLSearchParams(window.location.search);
+  const initialType = (params.get('type') === 'sms' || params.get('type') === 'email') 
+    ? params.get('type') 
+    : 'email';
 
   const handleSuccess = (data) => {
     setResult(data);

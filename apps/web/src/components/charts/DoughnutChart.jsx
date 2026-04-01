@@ -8,23 +8,20 @@ import {
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
-function DoughnutChart({ confidence, label, type = 'url' }) {
+function DoughnutChart({ confidence, label }) {
   const isPhishing = label === 'Phishing' || label === 'Fraud' || label === 'Not Legit';
   const confidencePercent = (confidence * 100).toFixed(1);
-  
+  // Design system colors: success=#22C55E, danger=#EF4444, surface=#FFFFFF
+  const mainColor = isPhishing ? '#EF4444' : '#22C55E';
+  const mainColorAlpha = isPhishing ? 'rgba(239,68,68,0.85)' : 'rgba(34,197,94,0.85)';
+
   const chartData = {
     labels: [label, 'Uncertainty'],
     datasets: [
       {
         data: [confidence * 100, (1 - confidence) * 100],
-        backgroundColor: [
-          isPhishing ? 'rgba(239, 68, 68, 0.8)' : 'rgba(34, 197, 94, 0.8)',
-          'rgba(229, 231, 235, 0.5)',
-        ],
-        borderColor: [
-          isPhishing ? 'rgba(239, 68, 68, 1)' : 'rgba(34, 197, 94, 1)',
-          'rgba(229, 231, 235, 1)',
-        ],
+        backgroundColor: [mainColorAlpha, 'rgba(224,242,254,0.6)'],
+        borderColor: [mainColor, '#BAE6FD'],
         borderWidth: 2,
       },
     ],
@@ -52,10 +49,10 @@ function DoughnutChart({ confidence, label, type = 'url' }) {
     <div className="relative w-full h-48">
       <Doughnut data={chartData} options={options} />
       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-        <p className={`text-4xl font-bold ${isPhishing ? 'text-red-600' : 'text-green-600'}`}>
+        <p className={`text-4xl font-bold ${isPhishing ? 'text-danger' : 'text-success'}`}>
           {confidencePercent}%
         </p>
-        <p className="text-sm text-gray-600 mt-1">Confidence</p>
+        <p className="text-sm text-text-muted mt-1">Confidence</p>
       </div>
     </div>
   );

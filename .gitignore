@@ -42,8 +42,7 @@ models/
 # Allow model artifact files with .pkl extension to be tracked while keeping other
 # files/folders in `models/` ignored. This negation must come after the directory
 # ignore entry.
-!models/*.pkl
-!models/**/*.pkl
+!.pkl
 results/
 checkpoints/
 runs/

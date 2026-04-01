@@ -21,41 +21,23 @@ ChartJS.register(
 function BarChart({ data, title = 'Fraud Distribution', multiColor = false }) {
   const getBackgroundColors = () => {
     if (multiColor && data.values) {
-      // Gradient colors for confidence distribution
+      // Design system gradient: danger → warning → success
       return data.values.map((_, idx) => {
-        const colors = [
-          'rgba(239, 68, 68, 0.8)',   // red
-          'rgba(251, 191, 36, 0.8)',  // amber
-          'rgba(234, 179, 8, 0.8)',   // yellow
-          'rgba(132, 204, 22, 0.8)',  // lime
-          'rgba(34, 197, 94, 0.8)',   // green
-        ];
-        return colors[idx] || 'rgba(156, 163, 175, 0.8)';
+        const colors = ['rgba(239,68,68,0.8)', 'rgba(245,158,11,0.8)', 'rgba(234,179,8,0.8)', 'rgba(132,204,22,0.8)', 'rgba(34,197,94,0.8)'];
+        return colors[idx] || 'rgba(100,116,139,0.8)';
       });
     }
-    return [
-      'rgba(34, 197, 94, 0.8)',
-      'rgba(239, 68, 68, 0.8)',
-    ];
+    return ['rgba(34,197,94,0.8)', 'rgba(239,68,68,0.8)'];
   };
 
   const getBorderColors = () => {
     if (multiColor && data.values) {
       return data.values.map((_, idx) => {
-        const colors = [
-          'rgba(239, 68, 68, 1)',
-          'rgba(251, 191, 36, 1)',
-          'rgba(234, 179, 8, 1)',
-          'rgba(132, 204, 22, 1)',
-          'rgba(34, 197, 94, 1)',
-        ];
-        return colors[idx] || 'rgba(156, 163, 175, 1)';
+        const colors = ['#EF4444', '#F59E0B', '#EAB308', '#84CC16', '#22C55E'];
+        return colors[idx] || '#64748B';
       });
     }
-    return [
-      'rgba(34, 197, 94, 1)',
-      'rgba(239, 68, 68, 1)',
-    ];
+    return ['#22C55E', '#EF4444'];
   };
 
   const chartData = {

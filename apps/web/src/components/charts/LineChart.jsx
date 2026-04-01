@@ -27,8 +27,8 @@ function LineChart({ data, title = 'Confidence Score Distribution' }) {
       {
         label: 'Confidence Score',
         data: data.values || [],
-        borderColor: 'rgba(59, 130, 246, 1)',
-        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+        borderColor: '#0369A1',
+        backgroundColor: 'rgba(3,105,161,0.08)',
         tension: 0.4,
         fill: true,
       },

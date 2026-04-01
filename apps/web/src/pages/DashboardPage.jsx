@@ -1,0 +1,149 @@
+import { Link } from 'react-router-dom';
+import { useAuth0 } from '@auth0/auth0-react';
+
+export default function DashboardPage() {
+  const { user } = useAuth0();
+
+
+  const features = [
+    {
+      title: 'CSV Upload',
+      description: 'Batch analysis for multiple transactions',
+      icon: 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
+      gradient: 'from-cyan-500 via-cyan-600 to-blue-600',
+      shadow: 'shadow-cyan-500/25',
+      path: '/dashboard/upload',
+    },
+    {
+      title: 'URL Check',
+      description: 'Analyze URLs for phishing attempts',
+      icon: 'M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1',
+      gradient: 'from-rose-500 via-red-500 to-orange-500',
+      shadow: 'shadow-rose-500/25',
+      path: '/dashboard/url',
+    },
+    {
+      title: 'Text Check',
+      description: 'Detect phishing in SMS & emails',
+      icon: 'M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z',
+      gradient: 'from-emerald-500 via-green-500 to-teal-500',
+      shadow: 'shadow-emerald-500/25',
+      path: '/dashboard/text',
+    },
+    {
+      title: 'History',
+      description: 'View past scan results',
+      icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',
+      gradient: 'from-violet-500 via-purple-500 to-fuchsia-500',
+      shadow: 'shadow-violet-500/25',
+      path: '/dashboard/history',
+    },
+  ];
+
+  const getGreeting = () => {
+    const hour = new Date().getHours();
+    if (hour < 12) return 'Good morning';
+    if (hour < 18) return 'Good afternoon';
+    return 'Good evening';
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-slate-50 to-white p-8 sm:p-10 border border-slate-200 shadow-lg">
+        <div className="absolute inset-0 overflow-hidden">
+          <div className="absolute -top-40 -right-40 w-80 h-80 bg-cyan-500/5 rounded-full blur-3xl" />
+          <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-blue-500/5 rounded-full blur-3xl" />
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-gradient-to-br from-cyan-500/3 to-blue-500/3 rounded-full blur-3xl" />
+        </div>
+        
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <p className="text-cyan-600 font-medium mb-1 text-sm tracking-wide uppercase">{getGreeting()}</p>
+            <h1 className="text-1xl sm:text-4xl font-bold text-slate-900">
+              Welcome back, {user?.name?.split(' ')[0] || 'User'}
+            </h1>
+            <p className="text-slate-500 mt-2 text-lg">Here's your security overview</p>
+          </div>
+          
+          <div className="flex items-center gap-3 bg-slate-100/80 backdrop-blur-md rounded-2xl p-2 pr-4 border border-slate-200">
+            {user?.picture ? (
+              <img 
+                src={user.picture} 
+                alt={user.name}
+                className="w-10 h-10 rounded-xl object-cover ring-2 ring-cyan-500/50"
+              />
+            ) : (
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center">
+                <span className="text-white font-semibold text-sm">
+                  {user?.name?.charAt(0) || 'U'}
+                </span>
+              </div>
+            )}
+            <div className="hidden sm:block">
+              <p className="text-slate-900 font-medium text-sm">{user?.name || 'User'}</p>
+              <p className="text-slate-500 text-xs capitalize">{user?.email?.split('@')[0] || 'User'}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      
+
+      <div>
+        <div className="flex items-center justify-between mb-6">
+          <h2 className="text-xl font-bold text-slate-900 font-heading">Quick Actions</h2>
+          <Link 
+            to="/dashboard/history" 
+            className="text-sm font-medium text-cyan-600 hover:text-cyan-700 flex items-center gap-1 transition-colors"
+          >
+            View all
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </Link>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {features.map((feature, index) => (
+            <Link
+              key={feature.title}
+              to={feature.path}
+              className="group relative bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-xl hover:border-transparent transition-all duration-500 hover:-translate-y-1 overflow-hidden"
+              style={{ animationDelay: `${index * 100}ms` }}
+            >
+              <div className={`absolute inset-0 bg-gradient-to-br ${feature.gradient} opacity-0 group-hover:opacity-100 transition-opacity duration-500`} />
+               
+              <div className="relative z-10">
+                <div className={`w-14 h-14 rounded-2xl bg-gradient-to-br ${feature.gradient} flex items-center justify-center mb-5 shadow-lg group-hover:scale-110 group-hover:rotate-3 transition-all duration-500 ${feature.shadow}`}>
+                  <svg className="w-7 h-7 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={feature.icon} />
+                  </svg>
+                </div>
+                <h3 className="font-bold text-slate-900 mb-2 text-lg group-hover:text-white transition-colors duration-300">{feature.title}</h3>
+                <p className="text-sm text-slate-500 group-hover:text-white/80 transition-colors duration-300 leading-relaxed">{feature.description}</p>
+              </div>
+               
+              <div className="absolute bottom-6 right-6 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all duration-300">
+                <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                </svg>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </div>
+
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-cyan-600 via-cyan-700 to-blue-800 shadow-xl shadow-cyan-600/20">
+        <div className="absolute inset-0 opacity-10">
+          <div className="absolute inset-0" style={{
+            backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
+          }} />
+        </div>
+        
+        <div className="absolute -top-20 -right-20 w-60 h-60 bg-white/10 rounded-full blur-3xl" />
+        <div className="absolute -bottom-20 -left-20 w-60 h-60 bg-cyan-400/10 rounded-full blur-3xl" />
+        
+      </div>
+
+    </div>
+  );
+}

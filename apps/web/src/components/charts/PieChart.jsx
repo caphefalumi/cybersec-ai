@@ -14,16 +14,8 @@ function PieChart({ data, title = 'Prediction Breakdown' }) {
     datasets: [
       {
         data: data.values || [],
-        backgroundColor: [
-          'rgba(34, 197, 94, 0.8)',
-          'rgba(239, 68, 68, 0.8)',
-          'rgba(251, 191, 36, 0.8)',
-        ],
-        borderColor: [
-          'rgba(34, 197, 94, 1)',
-          'rgba(239, 68, 68, 1)',
-          'rgba(251, 191, 36, 1)',
-        ],
+        backgroundColor: ['rgba(34,197,94,0.8)', 'rgba(239,68,68,0.8)', 'rgba(245,158,11,0.8)'],
+        borderColor: ['#22C55E', '#EF4444', '#F59E0B'],
         borderWidth: 1,
       },
     ],
