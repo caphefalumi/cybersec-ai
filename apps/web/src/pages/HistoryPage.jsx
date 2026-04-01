@@ -69,25 +69,25 @@ function HistoryPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-      <div className="mb-8">
-        <h1 className="text-3xl md:text-4xl font-bold text-text font-heading">
+    <div className="w-full">
+      <div className="mb-6 md:mb-8">
+        <h1 className="text-2xl md:text-3xl lg:text-4xl font-bold text-text font-heading">
           Prediction History
         </h1>
-        <p className="text-text-muted mt-2">
+        <p className="text-text-muted mt-1 md:mt-2 text-sm md:text-base">
           View and manage your past fraud detection results
         </p>
       </div>
 
-      <div className="mb-6">
-        <div className="flex flex-col sm:flex-row gap-4">
+      <div className="mb-4 md:mb-6">
+        <div className="flex flex-col sm:flex-row gap-3 md:gap-4">
           <select
             value={filterType}
             onChange={(e) => {
               setFilterType(e.target.value);
               setPage(1);
             }}
-            className="px-4 py-3 border border-gray-200 rounded-xl bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary cursor-pointer transition-colors hover:border-gray-300"
+            className="px-3 md:px-4 py-2.5 md:py-3 border border-gray-200 rounded-xl bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary cursor-pointer transition-colors hover:border-gray-300 w-full sm:w-auto"
           >
             <option value="">All Types</option>
             <option value="csv">CSV</option>
@@ -97,17 +97,17 @@ function HistoryPage() {
         </div>
       </div>
 
-      {error && <ErrorMessage message={error} className="mb-6" />}
+      {error && <ErrorMessage message={error} className="mb-4 md:mb-6" />}
 
       {loading ? (
-        <div className="text-center py-16">
+        <div className="text-center py-12 md:py-16">
           <LoadingSpinner size="lg" />
           <p className="mt-4 text-text-muted font-medium">Loading predictions...</p>
         </div>
       ) : predictions.length === 0 ? (
-        <div className="text-center py-16 bg-white rounded-2xl shadow-card">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gray-100 mb-4">
-            <svg className="w-8 h-8 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <div className="text-center py-12 md:py-16 bg-white rounded-2xl shadow-card">
+          <div className="inline-flex items-center justify-center w-12 md:w-16 h-12 md:h-16 rounded-full bg-gray-100 mb-4">
+            <svg className="w-6 md:w-8 h-6 md:h-8 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
           </div>
@@ -117,53 +117,53 @@ function HistoryPage() {
       ) : (
         <>
           <div className="bg-white rounded-2xl overflow-hidden shadow-card">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto -webkit-overflow-scrolling-touch">
               <table className="min-w-full">
                 <thead>
                   <tr className="bg-gray-50 border-b border-gray-200">
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                      Timestamp
+                    <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                      Time
                     </th>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                    <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
                       Type
                     </th>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                    <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider hidden md:table-cell">
                       Model
                     </th>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                    <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider hidden lg:table-cell">
                       Result
                     </th>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                      Actions
+                    <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                      Action
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {predictions.map((pred) => (
                     <tr key={pred.id} className="hover:bg-gray-50 transition-colors">
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                      <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap text-xs md:text-sm text-gray-700">
                         {formatDate(pred.timestamp)}
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className={`inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold ${getTypeStyles(pred.input_type)}`}>
+                      <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap">
+                        <span className={`inline-flex items-center px-2 md:px-3 py-1 rounded-lg text-xs font-semibold ${getTypeStyles(pred.input_type)}`}>
                           {pred.input_type.toUpperCase()}
                         </span>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                      <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap text-xs md:text-sm text-gray-700 hidden md:table-cell">
                         {pred.model_used}
                       </td>
-                      <td className="px-6 py-4 text-sm text-gray-700 max-w-xs truncate">
-                        {JSON.stringify(pred.result_summary).substring(0, 50)}...
+                      <td className="px-3 md:px-6 py-3 md:py-4 text-xs md:text-sm text-gray-700 max-w-xs md:max-w-sm truncate hidden lg:table-cell">
+                        {JSON.stringify(pred.result_summary).substring(0, 30)}...
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm">
+                      <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap text-xs md:text-sm">
                         <button
                           onClick={() => handleDelete(pred.id)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-red-700 font-medium hover:bg-red-50 rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
+                          className="inline-flex items-center gap-1 px-2 md:px-3 py-1.5 text-red-700 font-medium hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
                         >
-                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <svg className="w-3 md:w-4 h-3 md:h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                           </svg>
-                          Delete
+                          <span className="hidden sm:inline">Delete</span>
                         </button>
                       </td>
                     </tr>
@@ -173,27 +173,27 @@ function HistoryPage() {
             </div>
           </div>
 
-          <div className="mt-6 flex justify-center gap-3">
+          <div className="mt-4 md:mt-6 flex justify-center gap-2 md:gap-3">
             <button
               onClick={() => setPage(Math.max(1, page - 1))}
               disabled={page === 1}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-primary text-white font-semibold rounded-xl hover:bg-cyan-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              className="inline-flex items-center gap-1 md:gap-2 px-3 md:px-5 py-2 md:py-2.5 bg-primary text-white font-semibold rounded-xl hover:bg-cyan-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
             >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-3 md:w-4 h-3 md:h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
               </svg>
-              Previous
+              <span className="hidden sm:inline">Prev</span>
             </button>
-            <span className="px-5 py-2.5 text-gray-800 font-semibold rounded-xl bg-gray-100">
-              Page {page}
+            <span className="px-3 md:px-5 py-2 md:py-2.5 text-gray-800 font-semibold rounded-xl bg-gray-100 text-sm md:text-base">
+              {page}
             </span>
             <button
               onClick={() => setPage(page + 1)}
               disabled={predictions.length < 20}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-primary text-white font-semibold rounded-xl hover:bg-cyan-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              className="inline-flex items-center gap-1 md:gap-2 px-3 md:px-5 py-2 md:py-2.5 bg-primary text-white font-semibold rounded-xl hover:bg-cyan-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
             >
-              Next
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <span className="hidden sm:inline">Next</span>
+              <svg className="w-3 md:w-4 h-3 md:h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
               </svg>
             </button>

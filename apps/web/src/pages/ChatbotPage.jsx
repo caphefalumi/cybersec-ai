@@ -227,17 +227,17 @@ export default function ChatbotPage() {
 
   return (
     <div className="h-full flex flex-col bg-white rounded-2xl border border-gray-200 overflow-hidden">
-      <div className="flex items-center gap-3 p-6 border-b border-gray-200 bg-white">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-800 flex items-center justify-center">
-          <Sparkles className="w-5 h-5 text-white" />
+      <div className="flex items-center gap-3 p-4 md:p-6 border-b border-gray-200 bg-white">
+        <div className="w-8 md:w-10 h-8 md:h-10 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-800 flex items-center justify-center">
+          <Sparkles className="w-4 md:w-5 h-4 md:h-5 text-white" />
         </div>
         <div>
-          <h1 className="text-xl font-bold text-gray-900">AI Chat</h1>
-          <p className="text-sm text-gray-500">Powered by NVIDIA Nemotron</p>
+          <h1 className="text-lg md:text-xl font-bold text-gray-900">AI Chat</h1>
+          <p className="text-xs md:text-sm text-gray-500">NVIDIA Nemotron</p>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-white min-h-0">
+      <div className="flex-1 overflow-y-auto p-3 md:p-6 space-y-3 md:space-y-4 bg-white min-h-0">
         {messages.map((msg, idx) => (
           <ChatMessage 
             key={idx} 
@@ -248,11 +248,11 @@ export default function ChatbotPage() {
         ))}
         
         {loading && currentStreamingContent && (
-          <div className="flex gap-3 mb-4">
+          <div className="flex gap-2 md:gap-3 mb-4">
             <div className="w-8 h-8 rounded-full bg-gradient-to-r from-cyan-600 to-blue-800 flex items-center justify-center shrink-0">
               <Bot className="w-4 h-4 text-white" />
             </div>
-            <div className="rounded-2xl px-4 py-3 bg-white border border-gray-200 max-w-[85%]">
+            <div className="rounded-2xl px-3 md:px-4 py-2 md:py-3 bg-white border border-gray-200 max-w-[85%]">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>
                 {currentStreamingContent}
               </ReactMarkdown>
@@ -261,25 +261,25 @@ export default function ChatbotPage() {
         )}
         
         {loading && !currentStreamingContent && (
-          <div className="flex gap-3 mb-4">
+          <div className="flex gap-2 md:gap-3 mb-4">
             <div className="w-8 h-8 rounded-full bg-gradient-to-r from-cyan-600 to-blue-800 flex items-center justify-center shrink-0">
               <Bot className="w-4 h-4 text-white" />
             </div>
-            <div className="bg-white rounded-2xl px-4 py-3 border border-gray-200">
-              <Loader2 className="w-5 h-5 animate-spin text-cyan-600" />
+            <div className="bg-white rounded-2xl px-3 md:px-4 py-2 md:py-3 border border-gray-200">
+              <Loader2 className="w-4 md:w-5 h-4 md:h-5 animate-spin text-cyan-600" />
             </div>
           </div>
         )}
         <div ref={messagesEndRef} />
       </div>
 
-      <div className="p-6 border-t border-gray-200 bg-white">
+      <div className="p-3 md:p-6 border-t border-gray-200 bg-white">
         <div className="flex gap-2 mb-3 flex-wrap">
           {quickActions.map((action, idx) => (
             <button
               key={idx}
               onClick={() => setInput(action.example)}
-              className="text-xs px-3 py-1.5 bg-cyan-50 text-cyan-700 rounded-full hover:bg-cyan-100 transition-colors border border-cyan-200"
+              className="text-xs px-2 md:px-3 py-1.5 bg-cyan-50 text-cyan-700 rounded-full hover:bg-cyan-100 transition-colors border border-cyan-200"
             >
               {action.label}
             </button>
@@ -291,16 +291,16 @@ export default function ChatbotPage() {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Enter a URL or text to analyze..."
-            className="flex-1 px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-transparent"
+            placeholder="URL or text to analyze..."
+            className="flex-1 px-3 md:px-4 py-2 md:py-3 text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-transparent"
             disabled={loading}
           />
           <button
             type="submit"
             disabled={loading || !input.trim()}
-            className="px-4 py-3 bg-gradient-to-r from-cyan-600 to-blue-800 text-white rounded-xl hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
+            className="px-3 md:px-4 py-2 md:py-3 bg-gradient-to-r from-cyan-600 to-blue-800 text-white rounded-xl hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
           >
-            <Send className="w-5 h-5" />
+            <Send className="w-4 md:w-5 h-4 md:h-5" />
           </button>
         </form>
       </div>

@@ -4,11 +4,40 @@ from fastapi.responses import JSONResponse
 import logging
 import time
 import json
+import os
+import uuid
+import httpx
 from typing import Optional
 from fastapi import FastAPI, Request
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+WORKER_URL = os.environ.get("WORKER_URL", "https://cybersec-history-worker.dangduytoan13l.workers.dev")
+
+async def save_prediction_to_worker(input_type: str, model_used: str, result_summary: dict, metadata: dict = None):
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.post(
+                f"{WORKER_URL}/api/predictions",
+                json={
+                    "id": str(uuid.uuid4()),
+                    "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "input_type": input_type,
+                    "model_used": model_used,
+                    "result_summary": result_summary,
+                    "metadata": metadata,
+                }
+            )
+            if response.status_code == 201:
+                logger.info(f"Saved prediction to Worker: {input_type}")
+                return response.json()
+            else:
+                logger.warning(f"Failed to save prediction: {response.status_code}")
+                return None
+    except Exception as e:
+        logger.warning(f"Worker save error (non-fatal): {e}")
+        return None
 
 app = FastAPI(
     title="Cybersecurity AI API",
@@ -100,7 +129,6 @@ async def root():
 
 @app.get("/api/predictions")
 async def get_predictions(
-    request: Request,
     page: int = 1,
     limit: int = 20,
     input_type: Optional[str] = None,
@@ -109,149 +137,61 @@ async def get_predictions(
 ):
     try:
         limit = min(100, max(1, limit))
-        offset = (page - 1) * limit
-        
-        query = "SELECT * FROM predictions WHERE 1=1"
-        params = []
-        
+        params = {"page": page, "limit": limit}
         if input_type:
-            query += " AND input_type = ?"
-            params.append(input_type)
+            params["input_type"] = input_type
         if start_date:
-            query += " AND timestamp >= ?"
-            params.append(start_date)
+            params["start_date"] = start_date
         if end_date:
-            query += " AND timestamp <= ?"
-            params.append(end_date)
+            params["end_date"] = end_date
         
-        query += " ORDER BY timestamp DESC LIMIT ? OFFSET ?"
-        params.extend([limit, offset])
-        
-        db = request.app.state.DB
-        results = await db.prepare(query).bind(*params).all()
-        
-        predictions = []
-        for row in results:
-            predictions.append({
-                "id": row.get("id"),
-                "timestamp": row.get("timestamp"),
-                "input_type": row.get("input_type"),
-                "model_used": row.get("model_used"),
-                "result_summary": json.loads(row.get("result_summary", "{}")),
-                "metadata": json.loads(row.get("metadata")) if row.get("metadata") else None,
-                "confidence_avg": row.get("confidence_avg"),
-                "uncertain_count": row.get("uncertain_count"),
-            })
-        
-        return predictions
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.get(f"{WORKER_URL}/api/predictions", params=params)
+            if response.status_code == 200:
+                return response.json()
+            return []
     except Exception as e:
         logger.error(f"Error fetching predictions: {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"error": str(e)}
-        )
+        return []
 
 
 @app.get("/api/predictions/{pred_id}")
-async def get_prediction(request: Request, pred_id: str):
+async def get_prediction(pred_id: str):
     try:
-        db = request.app.state.DB
-        row = await db.prepare("SELECT * FROM predictions WHERE id = ?").bind(pred_id).first()
-        
-        if not row:
-            return JSONResponse(
-                status_code=404,
-                content={"error": f"Prediction '{pred_id}' not found"}
-            )
-        
-        return {
-            "id": row.get("id"),
-            "timestamp": row.get("timestamp"),
-            "input_type": row.get("input_type"),
-            "model_used": row.get("model_used"),
-            "result_summary": json.loads(row.get("result_summary", "{}")),
-            "metadata": json.loads(row.get("metadata")) if row.get("metadata") else None,
-            "confidence_avg": row.get("confidence_avg"),
-            "uncertain_count": row.get("uncertain_count"),
-        }
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.get(f"{WORKER_URL}/api/predictions/{pred_id}")
+            if response.status_code == 200:
+                return response.json()
+            return JSONResponse(status_code=404, content={"error": f"Prediction '{pred_id}' not found"})
     except Exception as e:
         logger.error(f"Error fetching prediction: {e}")
         return JSONResponse(status_code=500, content={"error": str(e)})
-
-
-class PredictionCreate:
-    def __init__(self, id: str, input_type: str, model_used: str, result_summary: dict, 
-                 timestamp: Optional[str] = None, metadata: Optional[dict] = None,
-                 confidence_avg: Optional[float] = None, uncertain_count: Optional[int] = None):
-        self.id = id
-        self.input_type = input_type
-        self.model_used = model_used
-        self.result_summary = result_summary
-        self.timestamp = timestamp
-        self.metadata = metadata
-        self.confidence_avg = confidence_avg
-        self.uncertain_count = uncertain_count
 
 
 @app.post("/api/predictions")
 async def create_prediction(request: Request):
     try:
         body = await request.json()
-        db = request.app.state.DB
-        ts = body.get("timestamp") or time.strftime("%Y-%m-%dT%H:%M:%SZ")
-        
-        await db.prepare("""
-            INSERT INTO predictions (id, timestamp, input_type, model_used, result_summary, metadata, confidence_avg, uncertain_count)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """).bind(
-            body.get("id"),
-            ts,
-            body.get("input_type"),
-            body.get("model_used"),
-            json.dumps(body.get("result_summary")),
-            json.dumps(body.get("metadata")) if body.get("metadata") else None,
-            body.get("confidence_avg"),
-            body.get("uncertain_count"),
-        ).run()
-        
-        await db.prepare("""
-            DELETE FROM predictions WHERE id NOT IN (
-                SELECT id FROM predictions ORDER BY timestamp DESC LIMIT 100
-            )
-        """).run()
-        
-        row = await db.prepare("SELECT * FROM predictions WHERE id = ?").bind(body.get("id")).first()
-        
-        if not row:
-            return JSONResponse(status_code=500, content={"error": "Failed to create prediction"})
-        
-        return {
-            "id": row.get("id"),
-            "timestamp": row.get("timestamp"),
-            "input_type": row.get("input_type"),
-            "model_used": row.get("model_used"),
-            "result_summary": json.loads(row.get("result_summary", "{}")),
-            "metadata": json.loads(row.get("metadata")) if row.get("metadata") else None,
-            "confidence_avg": row.get("confidence_avg"),
-            "uncertain_count": row.get("uncertain_count"),
-        }
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.post(f"{WORKER_URL}/api/predictions", json=body)
+            if response.status_code == 201:
+                return response.json()
+            return JSONResponse(status_code=response.status_code, content=response.json())
     except Exception as e:
         logger.error(f"Error creating prediction: {e}")
         return JSONResponse(status_code=500, content={"error": str(e)})
 
 
 @app.delete("/api/predictions/{pred_id}")
-async def delete_prediction(request: Request, pred_id: str):
+async def delete_prediction(pred_id: str):
     try:
-        db = request.app.state.DB
-        existing = await db.prepare("SELECT id FROM predictions WHERE id = ?").bind(pred_id).first()
-        
-        if not existing:
-            return JSONResponse(status_code=404, content={"error": f"Prediction '{pred_id}' not found"})
-        
-        await db.prepare("DELETE FROM predictions WHERE id = ?").bind(pred_id).run()
-        
-        return {"status": "deleted", "id": pred_id}
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.delete(f"{WORKER_URL}/api/predictions/{pred_id}")
+            if response.status_code == 204:
+                return {"status": "deleted", "id": pred_id}
+            if response.status_code == 404:
+                return JSONResponse(status_code=404, content={"error": f"Prediction '{pred_id}' not found"})
+            return JSONResponse(status_code=response.status_code, content={"error": "Delete failed"})
     except Exception as e:
         logger.error(f"Error deleting prediction: {e}")
         return JSONResponse(status_code=500, content={"error": str(e)})

@@ -155,7 +155,6 @@ export default function DashboardLayout() {
           </div>
         </header>
 
-        {/* Desktop expand/collapse button */}
         <button
           onClick={() => setIsSidebarExpanded(!isSidebarExpanded)}
           className="hidden lg:flex absolute top-4 -left-3 z-10 p-1 rounded-full bg-surface border border-sky-200 hover:bg-primary/10 transition-colors"

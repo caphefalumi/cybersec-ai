@@ -3,6 +3,9 @@ Prediction Router - URL and text analysis endpoints.
 """
 import logging
 import time
+import uuid
+import httpx
+import os
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 
@@ -12,6 +15,26 @@ from ..services.prediction import get_prediction_service
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/predict", tags=["predictions"])
+
+WORKER_URL = os.environ.get("WORKER_URL", "https://cybersec-history-worker.dangduytoan13l.workers.dev")
+
+
+async def save_to_worker(input_type: str, model_used: str, result_summary: dict, metadata: dict = None):
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            await client.post(
+                f"{WORKER_URL}/api/predictions",
+                json={
+                    "id": str(uuid.uuid4()),
+                    "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "input_type": input_type,
+                    "model_used": model_used,
+                    "result_summary": result_summary,
+                    "metadata": metadata,
+                }
+            )
+    except Exception as e:
+        logger.warning(f"Failed to save to worker (non-fatal): {e}")
 
 
 @router.post("/url")
@@ -43,6 +66,22 @@ async def predict_url(input_data: URLInput) -> JSONResponse:
             risk_level = "high"
         elif phishing_prob >= 0.6:
             risk_level = "medium"
+    
+    result_summary = {
+        "url": input_data.url[:100],
+        "prediction": prediction,
+        "label": label,
+        "confidence": confidence,
+        "risk_level": risk_level,
+    }
+    metadata = {
+        "prob_fraud": prob_fraud,
+        "prob_legitimate": prob_legitimate,
+        "is_uncertain": uncertain,
+        "elapsed_time": elapsed_time,
+    }
+    
+    await save_to_worker("url", model_used, result_summary, metadata)
     
     return JSONResponse(content={
         "status": "success",
@@ -80,6 +119,21 @@ async def predict_text(input_data: TextInput) -> JSONResponse:
     uncertain = results["uncertain_flags"][0]
     
     text_display = input_data.text[:200] + "..." if len(input_data.text) > 200 else input_data.text
+    
+    result_summary = {
+        "text": text_display,
+        "input_type": input_data.input_type,
+        "prediction": prediction,
+        "label": label,
+        "confidence": confidence,
+    }
+    metadata = {
+        "is_uncertain": uncertain,
+        "suspicious_keywords": results.get("suspicious_keywords", []),
+        "elapsed_time": elapsed_time,
+    }
+    
+    await save_to_worker("text", f"text_{input_data.input_type}", result_summary, metadata)
     
     return JSONResponse(content={
         "status": "success",
