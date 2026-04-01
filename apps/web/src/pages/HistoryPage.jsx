@@ -75,6 +75,9 @@ function HistoryPage() {
 
     if (inputType === 'url') {
       const isSafe = summary.prediction === 0;
+      const confidence = summary.confidence !== undefined 
+        ? (summary.confidence * 100).toFixed(0)
+        : ((1 - (meta.prob_fraud || 0)) * 100).toFixed(0);
       return (
         <div className="space-y-1">
           <div className="flex items-center gap-2 flex-wrap">
@@ -84,10 +87,10 @@ function HistoryPage() {
               {summary.label || 'Unknown'}
             </span>
             <span className="text-xs text-gray-500">
-              {(summary.confidence * 100 || 0).toFixed(0)}% conf
+              {confidence}% conf
             </span>
           </div>
-          <div className="text-xs text-gray-500 truncate max-w-[200px]" title={summary.url}>
+          <div className="text-xs text-gray-500 break-all" title={summary.url}>
             {summary.url || 'N/A'}
           </div>
         </div>
@@ -96,6 +99,9 @@ function HistoryPage() {
 
     if (inputType === 'text') {
       const isSafe = summary.prediction === 0;
+      const confidence = summary.confidence !== undefined 
+        ? (summary.confidence * 100).toFixed(0)
+        : ((1 - (meta.prob_fraud || 0)) * 100).toFixed(0);
       return (
         <div className="space-y-1">
           <div className="flex items-center gap-2 flex-wrap">
@@ -105,10 +111,10 @@ function HistoryPage() {
               {summary.label || 'Unknown'}
             </span>
             <span className="text-xs text-gray-500">
-              {(summary.confidence * 100 || 0).toFixed(0)}% conf
+              {confidence}% conf
             </span>
           </div>
-          <div className="text-xs text-gray-500 truncate max-w-[150px]" title={summary.text}>
+          <div className="text-xs text-gray-500 break-all">
             {summary.text || summary.input_type || 'Text analysis'}
           </div>
         </div>
@@ -118,7 +124,7 @@ function HistoryPage() {
     if (inputType === 'csv') {
       return (
         <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-2 text-xs flex-wrap">
             <span className="font-medium text-gray-700">{summary.total || 0}</span>
             <span className="text-gray-500">total</span>
             {summary.fraud > 0 && (
@@ -132,7 +138,7 @@ function HistoryPage() {
               </span>
             )}
           </div>
-          <div className="text-xs text-gray-500 truncate max-w-[150px]">
+          <div className="text-xs text-gray-500 break-all">
             {summary.filename || 'CSV upload'}
           </div>
         </div>
@@ -144,9 +150,29 @@ function HistoryPage() {
 
   const renderConfidence = (pred) => {
     const meta = pred.metadata || {};
+    const summary = pred.result_summary || {};
     const probFraud = meta.prob_fraud;
-    if (probFraud !== undefined) {
-      const percentage = (probFraud * 100).toFixed(0);
+    const confidence = summary.confidence;
+    
+    if (confidence !== undefined) {
+      const percentage = (confidence * 100).toFixed(0);
+      return (
+        <div className="flex items-center gap-2">
+          <div className="w-16 bg-gray-200 rounded-full h-1.5">
+            <div 
+              className={`h-1.5 rounded-full ${
+                confidence < 0.5 ? 'bg-green-500' : 'bg-red-500'
+              }`}
+              style={{ width: `${(confidence * 100)}%` }}
+            />
+          </div>
+          <span className="text-xs text-gray-600">{percentage}%</span>
+        </div>
+      );
+    }
+    
+    if (probFraud !== undefined && probFraud !== null) {
+      const safePercent = ((1 - probFraud) * 100).toFixed(0);
       return (
         <div className="flex items-center gap-2">
           <div className="w-16 bg-gray-200 rounded-full h-1.5">
@@ -154,10 +180,10 @@ function HistoryPage() {
               className={`h-1.5 rounded-full ${
                 probFraud > 0.5 ? 'bg-red-500' : 'bg-green-500'
               }`}
-              style={{ width: `${(probFraud * 100)}%` }}
+              style={{ width: `${(Math.max(probFraud, 1 - probFraud) * 100)}%` }}
             />
           </div>
-          <span className="text-xs text-gray-600">{percentage}%</span>
+          <span className="text-xs text-gray-600">{safePercent}%</span>
         </div>
       );
     }
@@ -254,7 +280,7 @@ function HistoryPage() {
                       <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap hidden lg:table-cell">
                         {renderConfidence(pred)}
                       </td>
-                      <td className="px-3 md:px-6 py-3 md:py-4 text-xs md:text-sm text-gray-700 max-w-xs md:max-w-sm">
+                      <td className="px-3 md:px-6 py-3 md:py-4 text-xs md:text-sm text-gray-700">
                         {renderResult(pred)}
                       </td>
                       <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap text-xs md:text-sm">
