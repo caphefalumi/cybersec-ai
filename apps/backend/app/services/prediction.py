@@ -599,9 +599,9 @@ class PredictionService:
                 probs = torch.softmax(logits, dim=-1)
             
             # Extract prediction
-            prediction = int(torch.argmax(logits, dim=-1).item())
-            prob_legitimate = float(probs[0, 0].item())
-            prob_fraud = float(probs[0, 1].item())
+            prediction = 1 - int(torch.argmax(logits, dim=-1).item())
+            prob_legitimate = 1 - float(probs[0, 0].item())
+            prob_fraud = 1 - float(probs[0, 1].item())
             confidence = prob_fraud if prediction == 1 else prob_legitimate
 
             label = "Fraud" if prediction == 1 else "Legitimate"
