@@ -3,8 +3,8 @@ main = "src/index.ts"
 compatibility_date = "2024-01-01"
 compatibility_flags = ["nodejs_compat"]
 
-[typescript]
-config = "./tsconfig.json"
+[ai]
+binding = "AI"
 
 # ── D1 Database binding ───────────────────────────────────────────────────────
 # After running `npx wrangler d1 create cybersec-history`, paste the
@@ -12,7 +12,7 @@ config = "./tsconfig.json"
 [[d1_databases]]
 binding = "DB"
 database_name = "cybersec-history"
-database_id = "REPLACE_WITH_YOUR_DATABASE_ID"
+database_id = "81d96069-3896-4178-94a8-8a9f9723ec94"
 
 # ── Local dev ─────────────────────────────────────────────────────────────────
 [dev]

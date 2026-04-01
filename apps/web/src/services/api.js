@@ -7,8 +7,8 @@ const api = axios.create({
 });
 
 const workerApi = axios.create({
-  baseURL: import.meta.env.VITE_WORKER_URL || 'http://localhost:8787',
-  timeout: 10000,
+  baseURL: import.meta.env.VITE_WORKER_URL || 'https://cybersec-backend.toandang13.workers.dev',
+  timeout: 30000,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -41,7 +41,7 @@ export const uploadCSV = async (file, modelType = 'random_forest') => {
   formData.append('file', file);
   formData.append('model_type', modelType);
   
-  const response = await api.post('upload', formData, {
+  const response = await workerApi.post('/api/upload', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
   
@@ -49,12 +49,12 @@ export const uploadCSV = async (file, modelType = 'random_forest') => {
 };
 
 export const predictURL = async (url) => {
-  const response = await api.post('predict/url', { url });
+  const response = await workerApi.post('/api/predict/url', { url });
   return response.data;
 };
 
 export const predictText = async (text, inputType = 'email') => {
-  const response = await api.post('predict/text', {
+  const response = await workerApi.post('/api/predict/text', {
     text,
     input_type: inputType,
   });
@@ -78,6 +78,14 @@ export const getPredictionById = async (id) => {
 
 export const deletePrediction = async (id) => {
   const response = await workerApi.delete(`/api/predictions/${id}`);
+  return response.data;
+};
+
+export const sendChatMessage = async (message, history = []) => {
+  const response = await workerApi.post('/api/chatbot', {
+    message,
+    history,
+  });
   return response.data;
 };
 

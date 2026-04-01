@@ -10,7 +10,8 @@ import {
   ChevronDoubleLeftIcon,
   ChevronDoubleRightIcon,
   ArrowRightOnRectangleIcon,
-  ShieldCheckIcon
+  ShieldCheckIcon,
+  RobotIcon
 } from '@heroicons/react/24/outline';
 
 export default function DashboardLayout() {
@@ -24,6 +25,7 @@ export default function DashboardLayout() {
     { path: '/dashboard/upload', label: 'CSV Upload', icon: DocumentChartBarIcon },
     { path: '/dashboard/url', label: 'URL Check', icon: LinkIcon },
     { path: '/dashboard/text', label: 'Text Check', icon: ChatBubbleLeftRightIcon },
+    { path: '/dashboard/chatbot', label: 'AI Chat', icon: RobotIcon },
     { path: '/dashboard/history', label: 'History', icon: ClockIcon },
   ];
 

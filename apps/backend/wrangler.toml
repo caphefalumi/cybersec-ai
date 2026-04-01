@@ -1,0 +1,15 @@
+name = "cybersec-backend"
+main = "app/main.py"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["python_cache"]
+
+[observability]
+enabled = true
+
+[ai]
+binding = "AI"
+
+[d1_databases]
+binding = "DB"
+database_name = "cybersec-history"
+database_id = "e5b9c1a2-1234-5678-abcd-ef1234567890"

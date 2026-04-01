@@ -1,8 +1,11 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { D1Database } from '@cloudflare/workers-types';
+import { createWorkersAI } from 'workers-ai-provider';
+import { generateText, tool } from 'ai';
 
 type Env = {
+  AI: Fetcher;
   DB: D1Database;
 };
 
@@ -182,5 +185,228 @@ function tryParse(str: string) {
     return str;
   }
 }
+
+// ── AI Chatbot ───────────────────────────────────────────────────────────────
+
+const CYBERSECURITY_PROMPT = `You are CyberSec AI - an expert cybersecurity assistant specializing in:
+- Phishing URL detection and analysis
+- Email fraud identification
+- Credit card fraud detection
+- SMS/Message scam detection
+- Security best practices
+
+You have access to tools to analyze URLs and text for security threats. When a user provides a URL, text, or asks about security, use the appropriate tool to help them.
+
+Available tools:
+- analyze_url: Analyze a URL for phishing/malicious indicators
+- analyze_text: Analyze text (email, SMS) for phishing/fraud
+
+Always use tools when user provides content to analyze. Provide clear, helpful results.`;
+
+const TOOL_DEFINITIONS = [
+  {
+    name: "analyze_url",
+    description: "Analyze a URL to determine if it's a phishing attempt or malicious. Use when user provides a URL to check or asks about URL safety.",
+    parameters: {
+      type: "object",
+      properties: {
+        url: { type: "string", description: "The URL to analyze" }
+      },
+      required: ["url"]
+    }
+  },
+  {
+    name: "analyze_text",
+    description: "Analyze text content (email, SMS, message) for phishing or fraud indicators. Use when user provides text to check or asks about message safety.",
+    parameters: {
+      type: "object",
+      properties: {
+        text: { type: "string", description: "The text content to analyze" },
+        text_type: { type: "string", description: "Type of text: 'email' or 'sms'", enum: ["email", "sms"] }
+      },
+      required: ["text"]
+    }
+  },
+];
+
+// URL feature extraction (simplified for Workers - no ML model loading)
+function extractUrlFeatures(url: string): number[] {
+  const urlLower = url.toLowerCase();
+  const hasIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(url.split('/')[2] || '') ? 1 : 0;
+  const https = url.startsWith('https') ? 1 : 0;
+  const length = url.length;
+  const domainLength = (url.split('/')[2] || '').length;
+  const hasSuspicious = (urlLower.includes('login') || urlLower.includes('verify') || urlLower.includes('secure') || urlLower.includes('account')) ? 1 : 0;
+  const hasIpPattern = /\d{3,}/.test(url) ? 1 : 0;
+  
+  return [
+    length, domainLength, hasIp, length / 100, 3, 1, hasSuspicious, 1, 0.01,
+    length * 0.5, 0.5, length * 0.1, 0.1, 2, 3, 1, 5, 0.01, https,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, hasSuspicious,
+    0, 0, 0, 0, 0, 0, 0, 0, hasIpPattern
+  ];
+}
+
+// Text feature extraction (simplified for Workers - no ML model loading)
+function extractTextFeatures(text: string): number[] {
+  const upperCount = (text.match(/[A-Z]/g) || []).length;
+  const digitCount = (text.match(/\d/g) || []).length;
+  const specialCount = (text.match(/[!@#$%^&*]/g) || []).length;
+  const suspiciousWords = ['urgent', 'verify', 'suspended', 'confirm', 'click', 'password', 'bank', 'account', 'limited'];
+  const hasSuspicious = suspiciousWords.some(w => text.toLowerCase().includes(w)) ? 1 : 0;
+  
+  return [
+    text.length, text.split(/\s+/).length, upperCount / Math.max(text.length, 1),
+    digitCount, specialCount, text.length > 100 ? 1 : 0, hasSuspicious, 0, 0, 0
+  ];
+}
+
+function analyzeUrl(url: string): object {
+  const features = extractUrlFeatures(url);
+  const urlLower = url.toLowerCase();
+  
+  // Simple heuristic-based detection
+  const suspiciousPatterns = [
+    /login|verify|secure|account|password|update/i,
+    /\d{5,}/,
+    /[a-z]{10,}/,
+    /http:/,
+    /bit\.ly|goo\.gl|tinyurl/i
+  ];
+  
+  let score = 0;
+  for (const pattern of suspiciousPatterns) {
+    if (pattern.test(url)) score += 0.2;
+  }
+  
+  // Check for IP address in URL
+  if (/^\d{1,3}(\.\d{1,3}){3}/.test(url.split('/')[2] || '')) score += 0.3;
+  
+  // Check for excessive dots in domain
+  const domain = url.split('/')[2] || '';
+  if ((domain.match(/\./g) || []).length > 3) score += 0.2;
+  
+  const isPhishing = score > 0.3;
+  const confidence = Math.min(0.95, Math.max(0.5, score));
+  const risk = confidence > 0.8 ? 'high' : confidence > 0.5 ? 'medium' : 'low';
+  
+  return {
+    url,
+    is_phishing: isPhishing,
+    risk_level: risk,
+    confidence: confidence,
+    analysis: `This URL is classified as ${isPhishing ? 'Phishing' : 'Safe'} with ${(confidence * 100).toFixed(1)}% confidence based on pattern analysis.`
+  };
+}
+
+function analyzeText(text: string, textType: string = 'email'): object {
+  const features = extractTextFeatures(text);
+  const textLower = text.toLowerCase();
+  
+  // Suspicious keywords detection
+  const suspiciousKeywords: string[] = [];
+  const keywordWeights: Record<string, number> = {
+    'urgent': 0.15, 'verify': 0.15, 'suspended': 0.2, 'confirm': 0.1,
+    'click here': 0.15, 'password': 0.1, 'bank': 0.1, 'account': 0.1,
+    'limited': 0.15, 'unauthorized': 0.15, 'breach': 0.2,
+    'immediately': 0.1, 'act now': 0.15, 'free gift': 0.2, 'winner': 0.2,
+    'lottery': 0.25, 'inheritance': 0.2, 'prince': 0.2, 'bitcoin': 0.15
+  };
+  
+  let score = 0;
+  for (const [keyword, weight] of Object.entries(keywordWeights)) {
+    if (textLower.includes(keyword)) {
+      score += weight;
+      suspiciousKeywords.push(keyword);
+    }
+  }
+  
+  // Check for excessive punctuation
+  if ((text.match(/!/g) || []).length > 2) score += 0.1;
+  if ((text.match(/\?/g) || []).length > 2) score += 0.1;
+  
+  // Check for ALL CAPS words
+  const allCapsWords = text.match(/\b[A-Z]{3,}\b/g) || [];
+  if (allCapsWords.length > 2) score += 0.1;
+  
+  const isPhishing = score > 0.3;
+  const confidence = Math.min(0.95, Math.max(0.5, score));
+  const risk = confidence > 0.8 ? 'high' : confidence > 0.5 ? 'medium' : 'low';
+  
+  return {
+    text_type: textType,
+    is_phishing: isPhishing,
+    risk_level: risk,
+    confidence: confidence,
+    suspicious_keywords: suspiciousKeywords.slice(0, 5),
+    analysis: `This ${textType} is classified as ${isPhishing ? 'Phishing' : 'Legitimate'} with ${(confidence * 100).toFixed(1)}% confidence.${suspiciousKeywords.length > 0 ? ` Found suspicious keywords: ${suspiciousKeywords.join(', ')}` : ''}`
+  };
+}
+
+app.post('/api/chatbot', async (c) => {
+  try {
+    const body = await c.req.json();
+    const userMessage = body.message || '';
+    
+    if (!userMessage.trim()) {
+      return c.json({ error: 'Empty message' }, 400);
+    }
+    
+    const env = c.env;
+    const workersai = createWorkersAI({ binding: env.AI as any });
+    
+    const hasUrl = /https?:\/\/[^\s]+/i.test(userMessage);
+    const isUrlCheck = hasUrl || userMessage.toLowerCase().includes('check') && (userMessage.toLowerCase().includes('url') || userMessage.toLowerCase().includes('phishing') || userMessage.toLowerCase().includes('safe'));
+    
+    let urlAnalysis = null;
+    if (hasUrl) {
+      const urlMatch = userMessage.match(/https?:\/\/[^\s]+/i);
+      if (urlMatch) {
+        urlAnalysis = analyzeUrl(urlMatch[0]);
+      }
+    }
+    
+    const hasText = userMessage.length > 20 && !hasUrl;
+    const isTextCheck = userMessage.toLowerCase().includes('email') || userMessage.toLowerCase().includes('sms') || userMessage.toLowerCase().includes('message');
+    const isGeneralQuestion = userMessage.toLowerCase().includes('how') || userMessage.toLowerCase().includes('what') || userMessage.toLowerCase().includes('tips') || userMessage.toLowerCase().includes('best practice') || userMessage.toLowerCase().includes('identify');
+    
+    let textAnalysis = null;
+    if (hasText && isTextCheck && !isGeneralQuestion) {
+      textAnalysis = analyzeText(userMessage, userMessage.toLowerCase().includes('sms') ? 'sms' : 'email');
+    }
+    
+    let responseText = '';
+    
+    if (urlAnalysis) {
+      responseText = `URL Analysis Result:\n${urlAnalysis.analysis}\n\nRisk Level: ${urlAnalysis.risk_level.toUpperCase()}\nConfidence: ${(urlAnalysis.confidence * 100).toFixed(1)}%`;
+    } else if (textAnalysis) {
+      responseText = `Text Analysis Result:\n${textAnalysis.analysis}\n\nRisk Level: ${textAnalysis.risk_level.toUpperCase()}\nConfidence: ${(textAnalysis.confidence * 100).toFixed(1)}%${textAnalysis.suspicious_keywords?.length ? `\nSuspicious Keywords: ${textAnalysis.suspicious_keywords.join(', ')}` : ''}`;
+    } else {
+      const result = await generateText({
+        model: workersai('@cf/nvidia/nemotron-3-120b-a12b') as any,
+        system: CYBERSECURITY_PROMPT,
+        messages: [{ role: 'user', content: userMessage }]
+      });
+      responseText = result.text;
+    }
+    
+    const toolResults = [];
+    if (urlAnalysis) {
+      toolResults.push({ tool: 'analyze_url', result: urlAnalysis });
+    }
+    if (textAnalysis) {
+      toolResults.push({ tool: 'analyze_text', result: textAnalysis });
+    }
+    
+    return c.json({
+      response: responseText,
+      tool_results: toolResults,
+      sources: []
+    });
+  } catch (error: any) {
+    console.error('Chatbot error:', error);
+    return c.json({ error: error.message }, 500);
+  }
+});
 
 export default app;

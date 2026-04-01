@@ -10,6 +10,7 @@ import UploadPage from './pages/UploadPage';
 import URLPage from './pages/URLPage';
 import TextPage from './pages/TextPage';
 import HistoryPage from './pages/HistoryPage';
+import ChatbotPage from './pages/ChatbotPage';
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated, isLoading, getAccessTokenSilently, loginWithRedirect } = useAuth0();
@@ -66,6 +67,7 @@ function App() {
             <Route path="url" element={<URLPage />} />
             <Route path="text" element={<TextPage />} />
             <Route path="history" element={<HistoryPage />} />
+            <Route path="chatbot" element={<ChatbotPage />} />
           </Route>
         </Routes>
       </Router>

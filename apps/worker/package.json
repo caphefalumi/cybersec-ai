@@ -11,7 +11,9 @@
     "db:migrate:remote": "wrangler d1 execute cybersec-history --remote --file=./schema.sql"
   },
   "dependencies": {
-    "hono": "^4.0.0"
+    "hono": "^4.0.0",
+    "workers-ai-provider": "^3.1.2",
+    "ai": "^6.0.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20241127.0",
