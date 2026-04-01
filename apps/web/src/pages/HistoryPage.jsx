@@ -68,6 +68,102 @@ function HistoryPage() {
     }
   };
 
+  const renderResult = (pred) => {
+    const summary = pred.result_summary || {};
+    const meta = pred.metadata || {};
+    const inputType = pred.input_type;
+
+    if (inputType === 'url') {
+      const isSafe = summary.prediction === 0;
+      return (
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+              isSafe ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+            }`}>
+              {summary.label || 'Unknown'}
+            </span>
+            <span className="text-xs text-gray-500">
+              {(summary.confidence * 100 || 0).toFixed(0)}% conf
+            </span>
+          </div>
+          <div className="text-xs text-gray-500 truncate max-w-[200px]" title={summary.url}>
+            {summary.url || 'N/A'}
+          </div>
+        </div>
+      );
+    }
+
+    if (inputType === 'text') {
+      const isSafe = summary.prediction === 0;
+      return (
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+              isSafe ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+            }`}>
+              {summary.label || 'Unknown'}
+            </span>
+            <span className="text-xs text-gray-500">
+              {(summary.confidence * 100 || 0).toFixed(0)}% conf
+            </span>
+          </div>
+          <div className="text-xs text-gray-500 truncate max-w-[150px]" title={summary.text}>
+            {summary.text || summary.input_type || 'Text analysis'}
+          </div>
+        </div>
+      );
+    }
+
+    if (inputType === 'csv') {
+      return (
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-medium text-gray-700">{summary.total || 0}</span>
+            <span className="text-gray-500">total</span>
+            {summary.fraud > 0 && (
+              <span className="px-1.5 py-0.5 bg-red-100 text-red-700 rounded text-xs">
+                {summary.fraud} fraud
+              </span>
+            )}
+            {summary.safe > 0 && (
+              <span className="px-1.5 py-0.5 bg-green-100 text-green-700 rounded text-xs">
+                {summary.safe} safe
+              </span>
+            )}
+          </div>
+          <div className="text-xs text-gray-500 truncate max-w-[150px]">
+            {summary.filename || 'CSV upload'}
+          </div>
+        </div>
+      );
+    }
+
+    return <span className="text-xs text-gray-500">-</span>;
+  };
+
+  const renderConfidence = (pred) => {
+    const meta = pred.metadata || {};
+    const probFraud = meta.prob_fraud;
+    if (probFraud !== undefined) {
+      const percentage = (probFraud * 100).toFixed(0);
+      return (
+        <div className="flex items-center gap-2">
+          <div className="w-16 bg-gray-200 rounded-full h-1.5">
+            <div 
+              className={`h-1.5 rounded-full ${
+                probFraud > 0.5 ? 'bg-red-500' : 'bg-green-500'
+              }`}
+              style={{ width: `${(probFraud * 100)}%` }}
+            />
+          </div>
+          <span className="text-xs text-gray-600">{percentage}%</span>
+        </div>
+      );
+    }
+    return <span className="text-xs text-gray-400">-</span>;
+  };
+
   return (
     <div className="w-full">
       <div className="mb-6 md:mb-8">
@@ -131,6 +227,9 @@ function HistoryPage() {
                       Model
                     </th>
                     <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider hidden lg:table-cell">
+                      Confidence
+                    </th>
+                    <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
                       Result
                     </th>
                     <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
@@ -152,8 +251,11 @@ function HistoryPage() {
                       <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap text-xs md:text-sm text-gray-700 hidden md:table-cell">
                         {pred.model_used}
                       </td>
-                      <td className="px-3 md:px-6 py-3 md:py-4 text-xs md:text-sm text-gray-700 max-w-xs md:max-w-sm truncate hidden lg:table-cell">
-                        {JSON.stringify(pred.result_summary).substring(0, 30)}...
+                      <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap hidden lg:table-cell">
+                        {renderConfidence(pred)}
+                      </td>
+                      <td className="px-3 md:px-6 py-3 md:py-4 text-xs md:text-sm text-gray-700 max-w-xs md:max-w-sm">
+                        {renderResult(pred)}
                       </td>
                       <td className="px-3 md:px-6 py-3 md:py-4 whitespace-nowrap text-xs md:text-sm">
                         <button
