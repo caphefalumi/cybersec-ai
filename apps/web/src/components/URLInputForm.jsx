@@ -65,6 +65,12 @@ function URLInputForm({ onSuccess }) {
     }
   };
 
+  const inputBorderClass = url.trim()
+    ? isValid
+      ? 'border-green-500 focus:ring-green-500/30 focus:border-green-500'
+      : 'border-red-500 focus:ring-red-500/30 focus:border-red-500'
+    : 'border-sky-200 focus:border-primary focus:ring-primary/30 hover:border-primary/50';
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <div>
