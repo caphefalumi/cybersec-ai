@@ -41,7 +41,7 @@ export const uploadCSV = async (file, modelType = 'random_forest') => {
   formData.append('file', file);
   formData.append('model_type', modelType);
   
-  const response = await workerApi.post('/api/upload', formData, {
+  const response = await api.post('/api/upload', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
   
@@ -49,12 +49,12 @@ export const uploadCSV = async (file, modelType = 'random_forest') => {
 };
 
 export const predictURL = async (url, modelType = 'xgboost') => {
-  const response = await workerApi.post('/api/predict/url', { url, model_type: modelType });
+  const response = await api.post('/api/predict/url', { url, model_type: modelType });
   return response.data;
 };
 
 export const predictText = async (text, inputType = 'email') => {
-  const response = await workerApi.post('/api/predict/text', {
+  const response = await api.post('/api/predict/text', {
     text,
     input_type: inputType,
   });
