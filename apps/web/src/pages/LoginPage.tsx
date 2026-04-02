@@ -1,36 +1,35 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth0 } from '@auth0/auth0-react';
-import { ShieldCheckIcon, ExclamationCircleIcon } from '@heroicons/react/24/outline';
+import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useAuth0 } from '@auth0/auth0-react'
+import { ShieldCheckIcon, ExclamationCircleIcon } from '@heroicons/react/24/outline'
 
 export default function LoginPage() {
-  const navigate = useNavigate();
-  const { loginWithRedirect, isLoading, isAuthenticated, error } = useAuth0();
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
-  const [loginError, setLoginError] = useState(null);
+  const navigate = useNavigate()
+  const { loginWithRedirect, isLoading, isAuthenticated, error } = useAuth0()
+  const [isLoggingIn, setIsLoggingIn] = useState(false)
+  const [loginError, setLoginError] = useState<string | null>(null)
 
-  // Redirect authenticated users to dashboard
   useEffect(() => {
     if (isAuthenticated) {
-      navigate('/dashboard', { replace: true });
+      navigate('/dashboard', { replace: true })
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, navigate])
 
   const handleLogin = async () => {
-    setIsLoggingIn(true);
-    setLoginError(null);
+    setIsLoggingIn(true)
+    setLoginError(null)
     try {
       await loginWithRedirect({
         authorizationParams: {
           redirect_uri: window.location.origin,
           scope: 'openid profile email',
         }
-      });
+      })
     } catch {
-      setLoginError('Authentication failed. Please try again.');
-      setIsLoggingIn(false);
+      setLoginError('Authentication failed. Please try again.')
+      setIsLoggingIn(false)
     }
-  };
+  }
 
   if (isLoading) {
     return (
@@ -40,12 +39,11 @@ export default function LoginPage() {
           <p className="text-text-muted">Loading...</p>
         </div>
       </div>
-    );
+    )
   }
 
   return (
     <div className="min-h-screen flex">
-      {/* Left panel */}
       <div className="hidden lg:flex lg:w-1/2 bg-primary p-12 flex-col justify-between relative overflow-hidden">
         <div className="absolute inset-0 opacity-10"
           style={{backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '32px 32px'}}
@@ -74,10 +72,8 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* Right panel */}
       <div className="flex-1 flex items-center justify-center p-8 bg-background">
         <div className="w-full max-w-md">
-          {/* Mobile logo */}
           <div className="lg:hidden flex items-center gap-3 mb-8">
             <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
               <ShieldCheckIcon className="w-6 h-6 text-primary" />
@@ -88,7 +84,6 @@ export default function LoginPage() {
           <h2 className="text-3xl font-bold text-text mb-2">Welcome back</h2>
           <p className="text-text-muted mb-8">Sign in to access your security dashboard</p>
 
-          {/* Error display */}
           {(error || loginError) && (
             <div className="mb-6 p-4 bg-red-50 border border-danger/20 rounded-xl flex items-start gap-3" role="alert">
               <ExclamationCircleIcon className="w-5 h-5 text-danger shrink-0 mt-0.5" />
@@ -104,7 +99,6 @@ export default function LoginPage() {
             </div>
           )}
 
-          {/* Google Sign In */}
           <button
             onClick={handleLogin}
             disabled={isLoggingIn}
@@ -128,10 +122,8 @@ export default function LoginPage() {
               </>
             )}
           </button>
-
-
         </div>
       </div>
     </div>
-  );
+  )
 }

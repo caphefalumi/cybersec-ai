@@ -1,33 +1,41 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { useAuth0 } from '@auth0/auth0-react';
-import { useEffect } from 'react';
-import ErrorBoundary from './components/ErrorBoundary';
-import LoginPage from './pages/LoginPage';
-import DashboardLayout from './components/DashboardLayout';
-import HomePage from './pages/HomePage';
-import DashboardPage from './pages/DashboardPage';
-import UploadPage from './pages/UploadPage';
-import URLPage from './pages/URLPage';
-import TextPage from './pages/TextPage';
-import HistoryPage from './pages/HistoryPage';
-import ChatbotPage from './pages/ChatbotPage';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
+import { useAuth0 } from '@auth0/auth0-react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import ErrorBoundary from './components/ErrorBoundary'
+import LoginPage from './pages/LoginPage'
+import DashboardLayout from './components/DashboardLayout'
+import HomePage from './pages/HomePage'
+import DashboardPage from './pages/DashboardPage'
+import UploadPage from './pages/UploadPage'
+import URLPage from './pages/URLPage'
+import TextPage from './pages/TextPage'
+import HistoryPage from './pages/HistoryPage'
+import ChatbotPage from './pages/ChatbotPage'
 
-function ProtectedRoute({ children }) {
-  const { isAuthenticated, isLoading, getAccessTokenSilently, loginWithRedirect } = useAuth0();
+interface ProtectedRouteProps {
+  children: ReactNode
+}
+
+function ProtectedRoute({ children }: ProtectedRouteProps) {
+  const { isAuthenticated, isLoading, getAccessTokenSilently, loginWithRedirect } = useAuth0()
+  const initRef = useRef(false)
 
   useEffect(() => {
+    if (initRef.current) return
+    initRef.current = true
+
     if (isAuthenticated && !isLoading) {
       getAccessTokenSilently()
         .catch((error) => {
           if (error?.error === 'invalid_grant' || error?.error === 'missing_refresh_token') {
             Object.keys(localStorage)
               .filter(k => k.startsWith('auth0.'))
-              .forEach(k => localStorage.removeItem(k));
-            loginWithRedirect();
+              .forEach(k => localStorage.removeItem(k))
+            loginWithRedirect()
           }
-        });
+        })
     }
-  }, [isAuthenticated, isLoading, getAccessTokenSilently, loginWithRedirect]);
+  }, [isAuthenticated, isLoading, getAccessTokenSilently, loginWithRedirect])
 
   if (isLoading) {
     return (
@@ -37,14 +45,14 @@ function ProtectedRoute({ children }) {
           <p className="text-text-muted">Loading...</p>
         </div>
       </div>
-    );
+    )
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" replace />
   }
 
-  return children;
+  return <>{children}</>
 }
 
 function App() {
@@ -72,7 +80,7 @@ function App() {
         </Routes>
       </Router>
     </ErrorBoundary>
-  );
+  )
 }
 
-export default App;
+export default App

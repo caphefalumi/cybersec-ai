@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type FormEvent, type ChangeEvent } from 'react';
 import { predictURL } from '../services/api';
 import {
   LinkIcon,
@@ -7,18 +7,24 @@ import {
   ShieldCheckIcon
 } from '@heroicons/react/24/outline';
 import ErrorMessage from './ErrorMessage';
+import type { PredictionResult } from '../types';
 
-function URLInputForm({ onSuccess }) {
+interface Props {
+  onSuccess?: (result: PredictionResult & { elapsed_time?: number }) => void;
+  onError?: (error: Error) => void;
+}
+
+const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
   const [url, setUrl] = useState('');
   const [selectedModel, setSelectedModel] = useState('xgboost');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [isValid, setIsValid] = useState(false);
   const [elapsedTime, setElapsedTime] = useState(0);
-  const [startTime, setStartTime] = useState(null);
+  const [startTime, setStartTime] = useState<number | null>(null);
 
   useEffect(() => {
-    let interval;
+    let interval: ReturnType<typeof setInterval>;
     if (loading && startTime) {
       interval = setInterval(() => {
         setElapsedTime(Math.round((Date.now() - startTime) / 100) / 10);
@@ -27,9 +33,9 @@ function URLInputForm({ onSuccess }) {
     return () => clearInterval(interval);
   }, [loading, startTime]);
 
-  const validateURL = (value) => /^https?:\/\/.+/i.test(value);
+  const validateURL = (value: string): boolean => /^https?:\/\/.+/i.test(value);
 
-  const handleURLChange = (e) => {
+  const handleURLChange = (e: ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setUrl(value);
     setError('');
@@ -42,7 +48,7 @@ function URLInputForm({ onSuccess }) {
     }
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!url.trim()) { setError('Please enter a URL'); return; }
     if (!isValid) { setError('Please enter a valid URL'); return; }
@@ -60,7 +66,7 @@ function URLInputForm({ onSuccess }) {
       setElapsedTime(0);
     } catch (err) {
       setLoading(false);
-      setError(err.message || 'Failed to analyze URL');
+      setError(err instanceof Error ? err.message : 'Failed to analyze URL');
       setElapsedTime(0);
     }
   };
@@ -142,7 +148,7 @@ function URLInputForm({ onSuccess }) {
       <button
         type="submit"
         disabled={!isValid || loading}
-        className="w-full flex items-center justify-center gap-3 px-6 py-4 bg-cta text-white font-semibold rounded-xl hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cta focus-visible:ring-offset-2"
+        className="w-full flex items-center justify-center gap-3 px-6 py-4 bg-green-500 text-white font-semibold rounded-xl hover:bg-green-600 hover:shadow-lg hover:scale-[1.02] active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-none transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2 min-h-[56px]"
       >
         {loading ? (
           <>
@@ -158,6 +164,6 @@ function URLInputForm({ onSuccess }) {
       </button>
     </form>
   );
-}
+};
 
 export default URLInputForm;

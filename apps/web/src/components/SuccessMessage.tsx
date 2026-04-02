@@ -1,10 +1,16 @@
 import { CheckCircleIcon } from '@heroicons/react/24/outline';
 
+interface SuccessMessageProps { 
+  message?: string;
+  description?: string;
+  className?: string;
+}
+
 export default function SuccessMessage({ 
   message = 'Success!',
   description,
   className = ''
-}) {
+}: SuccessMessageProps) {
   return (
     <div 
       className={`p-4 bg-success/5 border border-success/20 rounded-xl flex items-start gap-3 ${className}`}

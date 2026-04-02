@@ -1,10 +1,15 @@
 import { useState, useCallback } from 'react';
 import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
 
-function ExportButton({ data, filename = 'predictions' }) {
+interface Props {
+  data: Record<string, unknown> | Record<string, unknown>[];
+  filename?: string;
+}
+
+const ExportButton: React.FC<Props> = ({ data, filename = 'predictions' }) => {
   const [format, setFormat] = useState('json');
 
-  const triggerDownload = (blob, name) => {
+  const triggerDownload = (blob: Blob, name: string) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = name;
@@ -25,7 +30,7 @@ function ExportButton({ data, filename = 'predictions' }) {
       const headers = Object.keys(data[0]);
       csv = headers.join(',') + '\n' + data.map(row =>
         headers.map(h => {
-          const v = row[h];
+          const v = (row as Record<string, unknown>)[h];
           return typeof v === 'object' ? `"${JSON.stringify(v).replace(/"/g, '""')}"` : v;
         }).join(',')
       ).join('\n');
@@ -52,13 +57,13 @@ function ExportButton({ data, filename = 'predictions' }) {
       </select>
       <button
         onClick={format === 'json' ? exportAsJSON : exportAsCSV}
-        className="flex items-center gap-2 px-4 py-2 bg-cta text-white font-semibold rounded-lg hover:opacity-90 transition-all duration-200 text-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cta focus-visible:ring-offset-2"
+        className="flex items-center gap-2 px-4 py-2 bg-green-500 text-white font-semibold rounded-lg hover:opacity-90 transition-all duration-200 text-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cta focus-visible:ring-offset-2"
       >
         <ArrowDownTrayIcon className="w-4 h-4" />
         Export
       </button>
     </div>
   );
-}
+};
 
 export default ExportButton;

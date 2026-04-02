@@ -7,10 +7,36 @@ import {
   ChartBarIcon
 } from '@heroicons/react/24/outline';
 
-function PredictionResult({ result, type }) {
+interface RiskIndicators {
+  [key: string]: unknown;
+}
+
+interface SummaryStatistics {
+  [key: string]: unknown;
+}
+
+interface PredictionResultData {
+  label: string;
+  confidence_score: number;
+  url?: string;
+  model_used?: string;
+  elapsed_time?: number;
+  is_uncertain?: boolean;
+  risk_level?: string;
+  risk_indicators?: RiskIndicators;
+  suspicious_keywords?: string[];
+  summary_statistics?: SummaryStatistics;
+}
+
+interface PredictionResultProps {
+  result: PredictionResultData;
+  type: string;
+}
+
+function PredictionResult({ result, type }: PredictionResultProps) {
   if (!result) return null;
 
-  const getPredictionConfig = (label) => {
+  const getPredictionConfig = (label: string) => {
     if (label === 'Safe' || label === 'Legitimate') {
       return {
         isSafe: true,
@@ -50,8 +76,8 @@ function PredictionResult({ result, type }) {
     };
   };
 
-  const getRiskConfig = (level) => {
-    const configs = {
+  const getRiskConfig = (level: string) => {
+    const configs: Record<string, { bg: string; Icon: typeof ShieldCheckIcon }> = {
       low: { bg: 'bg-success/10 border-success/20 text-success', Icon: ShieldCheckIcon },
       medium: { bg: 'bg-warning/10 border-warning/20 text-warning', Icon: ExclamationTriangleIcon },
       high: { bg: 'bg-danger/10 border-danger/20 text-danger', Icon: ExclamationCircleIcon },
@@ -65,7 +91,7 @@ function PredictionResult({ result, type }) {
 
   return (
     <div className="bg-surface rounded-2xl p-6 md:p-8 shadow-card border border-sky-100">
-      {/* Header */}
+      { /* Header */ }
       <div className="flex items-center gap-4 mb-6">
         <div className={`w-14 h-14 rounded-xl flex items-center justify-center ${config.iconBg}`}>
           <config.Icon className={`w-8 h-8 ${config.iconColor}`} aria-hidden="true" />
@@ -76,7 +102,7 @@ function PredictionResult({ result, type }) {
         </div>
       </div>
 
-      {/* Prediction + Confidence */}
+      { /* Prediction + Confidence */ }
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         <div className={`p-5 rounded-xl border ${config.cardBg}`}>
           <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-2">Prediction</p>
@@ -96,16 +122,16 @@ function PredictionResult({ result, type }) {
         </div>
       </div>
 
-      {/* Chart */}
+      { /* Chart */ }
       <div className="mb-6 bg-background rounded-xl border border-sky-100 p-6">
         <h3 className="text-base font-semibold text-text mb-4 flex items-center gap-2">
           <ChartBarIcon className="w-5 h-5 text-primary" aria-hidden="true" />
           Confidence Analysis
         </h3>
-        <DoughnutChart confidence={result.confidence_score} label={result.label} type={type} />
+        <DoughnutChart confidence={result.confidence_score} label={result.label} />
       </div>
 
-      {/* URL Display */}
+      { /* URL Display */ }
       {type === 'url' && result.url && (
         <div className="mb-6 p-4 bg-gray-50 border border-gray-200 rounded-xl">
           <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-2">URL Verified</p>
@@ -113,7 +139,7 @@ function PredictionResult({ result, type }) {
         </div>
       )}
 
-      {/* Model Information */}
+      { /* Model Information */ }
       {(result.model_used || result.elapsed_time) && (
         <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-xl">
           <div className="grid grid-cols-2 gap-4">
@@ -139,7 +165,7 @@ function PredictionResult({ result, type }) {
         </div>
       )}
 
-      {/* Uncertain warning */}
+      { /* Uncertain warning */ }
       {result.is_uncertain && (
         <div className="mb-6 p-4 bg-warning/5 border border-warning/20 rounded-xl flex items-start gap-3" role="alert">
           <ExclamationTriangleIcon className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
@@ -150,21 +176,22 @@ function PredictionResult({ result, type }) {
         </div>
       )}
 
-      {/* Risk Level */}
+      { /* Risk Level */ }
       {type === 'url' && result.risk_level && (() => {
         const riskConfig = getRiskConfig(result.risk_level);
+        const RiskIcon = riskConfig.Icon;
         return (
           <div className="mb-6">
             <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-2">Risk Level</p>
             <span className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm font-semibold ${riskConfig.bg}`}>
-              <riskConfig.Icon className="w-4 h-4" aria-hidden="true" />
+              <RiskIcon className="w-4 h-4" aria-hidden="true" />
               {result.risk_level.charAt(0).toUpperCase() + result.risk_level.slice(1)} Risk
             </span>
           </div>
         );
       })()}
 
-      {/* Risk Indicators */}
+      { /* Risk Indicators */ }
       {type === 'url' && result.risk_indicators && (
         <div className="mb-6">
           <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-2">Risk Indicators</p>
@@ -174,8 +201,8 @@ function PredictionResult({ result, type }) {
         </div>
       )}
 
-      {/* Suspicious Keywords */}
-      {type === 'text' && result.suspicious_keywords?.length > 0 && (
+      { /* Suspicious Keywords */ }
+      {type === 'text' && result.suspicious_keywords && result.suspicious_keywords.length > 0 && (
         <div className="mb-6">
           <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-2">Suspicious Keywords</p>
           <div className="flex flex-wrap gap-2">
@@ -188,7 +215,7 @@ function PredictionResult({ result, type }) {
         </div>
       )}
 
-      {/* Summary Statistics */}
+      { /* Summary Statistics */ }
       {result.summary_statistics && (
         <div>
           <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-2">Summary Statistics</p>

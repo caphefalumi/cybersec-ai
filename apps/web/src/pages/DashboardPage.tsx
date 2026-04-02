@@ -1,19 +1,10 @@
-import { Link } from 'react-router-dom';
-import { useAuth0 } from '@auth0/auth0-react';
+import { Link } from 'react-router-dom'
+import { useAuth0 } from '@auth0/auth0-react'
 
 export default function DashboardPage() {
-  const { user } = useAuth0();
-
+  const { user } = useAuth0()
 
   const features = [
-    {
-      title: 'CSV Upload',
-      description: 'Batch analysis for multiple transactions',
-      icon: 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
-      gradient: 'from-cyan-500 via-cyan-600 to-blue-600',
-      shadow: 'shadow-cyan-500/25',
-      path: '/dashboard/upload',
-    },
     {
       title: 'URL Check',
       description: 'Analyze URLs for phishing attempts',
@@ -31,21 +22,29 @@ export default function DashboardPage() {
       path: '/dashboard/text',
     },
     {
-      title: 'History',
-      description: 'View past scan results',
-      icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',
+      title: 'AI Chat',
+      description: 'Security intelligence assistant',
+      icon: 'M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z',
       gradient: 'from-violet-500 via-purple-500 to-fuchsia-500',
       shadow: 'shadow-violet-500/25',
-      path: '/dashboard/history',
+      path: '/dashboard/chatbot',
     },
-  ];
+    {
+      title: 'CSV Upload',
+      description: 'Batch analysis for multiple transactions',
+      icon: 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
+      gradient: 'from-cyan-500 via-cyan-600 to-blue-600',
+      shadow: 'shadow-cyan-500/25',
+      path: '/dashboard/upload',
+    },
+  ]
 
   const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good morning';
-    if (hour < 18) return 'Good afternoon';
-    return 'Good evening';
-  };
+    const hour = new Date().getHours()
+    if (hour < 12) return 'Good morning'
+    if (hour < 18) return 'Good afternoon'
+    return 'Good evening'
+  }
 
   return (
     <div className="space-y-6 md:space-y-8">
@@ -69,7 +68,7 @@ export default function DashboardPage() {
             {user?.picture ? (
               <img 
                 src={user.picture} 
-                alt={user.name}
+                alt={user.name || 'User'}
                 className="w-8 md:w-10 h-8 md:h-10 rounded-lg md:rounded-xl object-cover ring-2 ring-cyan-500/50"
               />
             ) : (
@@ -105,8 +104,17 @@ export default function DashboardPage() {
             <Link
               key={feature.title}
               to={feature.path}
-              className="group relative bg-white rounded-xl md:rounded-2xl p-4 md:p-6 shadow-sm border border-slate-100 hover:shadow-xl hover:border-transparent transition-all duration-500 hover:-translate-y-1 overflow-hidden"
-              style={{ animationDelay: `${index * 100}ms` }}
+              className="group relative bg-white rounded-xl md:rounded-2xl p-4 md:p-6 border border-slate-100 hover:border-transparent transition-all duration-200 hover:-translate-y-1 overflow-hidden cursor-pointer"
+              style={{ 
+                animationDelay: `${index * 100}ms`,
+                boxShadow: 'var(--shadow-card)'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.boxShadow = 'var(--shadow-card-hover)'
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.boxShadow = 'var(--shadow-card)'
+              }}
             >
               <div className={`absolute inset-0 bg-gradient-to-br ${feature.gradient} opacity-0 group-hover:opacity-100 transition-opacity duration-500`} />
                
@@ -139,9 +147,8 @@ export default function DashboardPage() {
         
         <div className="absolute -top-10 md:-top-20 -right-10 md:-right-20 w-30 md:w-60 h-30 md:h-60 bg-white/10 rounded-full blur-2xl md:blur-3xl" />
         <div className="absolute -bottom-10 md:-bottom-20 -left-10 md:-left-20 w-30 md:w-60 h-30 md:h-60 bg-cyan-400/10 rounded-full blur-2xl md:blur-3xl" />
-        
       </div>
 
     </div>
-  );
+  )
 }

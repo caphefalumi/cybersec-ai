@@ -8,7 +8,7 @@ import {
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
-function DoughnutChart({ confidence, label }) {
+function DoughnutChart({ confidence, label }: { confidence: number; label: string }) {
   const isPhishing = label === 'Phishing' || label === 'Fraud' || label === 'Not Legit';
   const confidencePercent = (confidence * 100).toFixed(1);
   // Design system colors: success=#22C55E, danger=#EF4444, surface=#FFFFFF
@@ -37,7 +37,7 @@ function DoughnutChart({ confidence, label }) {
       },
       tooltip: {
         callbacks: {
-          label: function(context) {
+          label: function(context: { label: string; parsed: number }) {
             return `${context.label}: ${context.parsed.toFixed(1)}%`;
           },
         },

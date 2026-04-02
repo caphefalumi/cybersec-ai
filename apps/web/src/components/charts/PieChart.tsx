@@ -8,7 +8,13 @@ import {
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
-function PieChart({ data, title = 'Prediction Breakdown' }) {
+interface ChartData {
+  labels: string[];
+  values: number[];
+  colors?: string[];
+}
+
+function PieChart({ data, title = 'Prediction Breakdown' }: { data: ChartData; title?: string }) {
   const chartData = {
     labels: data.labels || [],
     datasets: [
@@ -28,7 +34,7 @@ function PieChart({ data, title = 'Prediction Breakdown' }) {
       legend: {
         display: true,
         position: 'bottom',
-        onClick: (e, legendItem, legend) => {
+        onClick: (e: MouseEvent, legendItem: { index: number }, legend: { chart: { getDatasetMeta: (index: number) => { data: { hidden: boolean }[] }, update: () => void } }) => {
           const index = legendItem.index;
           const chart = legend.chart;
           const meta = chart.getDatasetMeta(0);
@@ -47,7 +53,7 @@ function PieChart({ data, title = 'Prediction Breakdown' }) {
       },
       tooltip: {
         callbacks: {
-          label: function(context) {
+          label: function(context: { label?: string; parsed: number; dataset: { data: number[] } }) {
             const label = context.label || '';
             const value = context.parsed;
             const total = context.dataset.data.reduce((a, b) => a + b, 0);

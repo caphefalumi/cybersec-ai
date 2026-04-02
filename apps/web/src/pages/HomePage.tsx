@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { 
   DocumentChartBarIcon, 
   LinkIcon, 
@@ -14,10 +14,10 @@ import {
   SparklesIcon,
   Bars3Icon,
   XMarkIcon
-} from '@heroicons/react/24/outline';
+} from '@heroicons/react/24/outline'
 
 function HomePage() {
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
 
   const features = [
     {
@@ -41,29 +41,26 @@ function HomePage() {
       path: '/dashboard/text',
       color: 'success',
     },
-  ];
+  ]
 
   const stats = [
     { value: '99.2%', label: 'Accuracy', icon: CheckCircleIcon },
     { value: '50K+', label: 'URLs Analyzed', icon: BoltIcon },
     { value: '<1s', label: 'Speed', icon: CloudArrowUpIcon },
     { value: '24/7', label: 'Uptime', icon: LockClosedIcon },
-  ];
+  ]
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Background Effects */}
       <div className="fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-br from-sky-50 via-white to-blue-50/50" />
         <div className="absolute top-0 right-0 w-[500px] h-[500px] md:w-[800px] md:h-[800px] bg-gradient-to-br from-primary/5 to-transparent rounded-full blur-3xl" />
         <div className="absolute bottom-0 left-0 w-[400px] h-[400px] md:w-[600px] md:h-[600px] bg-gradient-to-tr from-secondary/5 to-transparent rounded-full blur-3xl" />
       </div>
 
-      {/* Mobile-First Navigation */}
-      <nav className="fixed top-0 left-0 right-0 z-50 backdrop-blur-xl bg-white/80 border-b border-sky-100/50">
+      <nav className="fixed top-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-xl border-b border-sky-100">
         <div className="px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
-            {/* Logo */}
             <Link to="/" className="flex items-center gap-2 sm:gap-3">
               <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center shadow-lg shadow-primary/25">
                 <ShieldCheckIcon className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
@@ -73,13 +70,12 @@ function HomePage() {
               </span>
             </Link>
 
-            {/* Desktop Menu */}
             <div className="hidden md:flex items-center gap-6 lg:gap-8">
               <a href="#features" className="text-sm font-medium text-text-muted hover:text-primary transition-colors">Features</a>
               <a href="#how-it-works" className="text-sm font-medium text-text-muted hover:text-primary transition-colors">How it Works</a>
+              <a href="#stats" className="text-sm font-medium text-text-muted hover:text-primary transition-colors">Stats</a>
             </div>
 
-            {/* CTA Buttons */}
             <div className="hidden md:flex items-center gap-3">
               <Link
                 to="/login"
@@ -95,7 +91,6 @@ function HomePage() {
               </Link>
             </div>
 
-            {/* Mobile Menu Button */}
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
               className="md:hidden p-2 rounded-lg hover:bg-primary/10 text-text transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
@@ -110,7 +105,6 @@ function HomePage() {
           </div>
         </div>
 
-        {/* Mobile Menu */}
         {isMobileMenuOpen && (
           <div className="md:hidden border-t border-sky-100 bg-white">
             <div className="px-4 py-4 space-y-3">
@@ -119,6 +113,9 @@ function HomePage() {
               </a>
               <a href="#how-it-works" onClick={() => setIsMobileMenuOpen(false)} className="block px-4 py-3 text-base font-medium text-text-muted hover:text-primary hover:bg-primary/5 rounded-lg transition-colors min-h-[44px]">
                 How it Works
+              </a>
+              <a href="#stats" onClick={() => setIsMobileMenuOpen(false)} className="block px-4 py-3 text-base font-medium text-text-muted hover:text-primary hover:bg-primary/5 rounded-lg transition-colors min-h-[44px]">
+                Stats
               </a>
               <div className="pt-3 border-t border-sky-100 space-y-2">
                 <Link
@@ -139,10 +136,8 @@ function HomePage() {
         )}
       </nav>
 
-      {/* Main Content */}
       <div className="pt-16">
         <div className="px-4 sm:px-6 lg:px-8 py-8 sm:py-12 md:py-16 lg:py-24 max-w-7xl mx-auto">
-          {/* Hero Section - Mobile First */}
           <div className="text-center mb-12 sm:mb-16 md:mb-20">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full bg-gradient-to-r from-primary/10 to-secondary/10 text-primary text-xs sm:text-sm font-semibold mb-6 sm:mb-8 border border-primary/20">
               <SparklesIcon className="w-3 h-3 sm:w-4 sm:h-4" />
@@ -161,7 +156,6 @@ function HomePage() {
               Detect fraud, phishing, and malicious content in real-time
             </p>
 
-            {/* Mobile-Optimized CTA Buttons */}
             <div className="flex flex-col sm:flex-row justify-center gap-3 sm:gap-4 mb-8 sm:mb-12 md:mb-16 px-4">
               <Link
                 to="/dashboard/upload"
@@ -180,7 +174,6 @@ function HomePage() {
               </Link>
             </div>
 
-            {/* Trust Indicators - Mobile Optimized */}
             <div className="flex flex-col sm:flex-row flex-wrap justify-center items-center gap-4 sm:gap-6 lg:gap-8 text-text-muted px-4">
               <div className="flex items-center gap-2">
                 <CheckCircleIcon className="w-4 h-4 sm:w-5 sm:h-5 text-success flex-shrink-0" />
@@ -197,11 +190,10 @@ function HomePage() {
             </div>
           </div>
 
-          {/* Stats Section - Mobile First Grid */}
           <div id="stats" className="mb-12 sm:mb-16 md:mb-24">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
               {stats.map((stat) => {
-                const IconComponent = stat.icon;
+                const IconComponent = stat.icon
                 return (
                   <div key={stat.label} className="text-center p-4 sm:p-6 md:p-8 rounded-xl sm:rounded-2xl bg-white/60 backdrop-blur-sm border border-sky-100/50 shadow-lg">
                     <div className="w-10 h-10 sm:w-12 sm:h-12 mx-auto mb-3 sm:mb-4 rounded-lg sm:rounded-xl bg-gradient-to-br from-primary/10 to-secondary/10 flex items-center justify-center">
@@ -210,12 +202,11 @@ function HomePage() {
                     <div className="text-2xl sm:text-3xl md:text-4xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">{stat.value}</div>
                     <div className="text-xs sm:text-sm text-text-muted mt-1 font-medium">{stat.label}</div>
                   </div>
-                );
+                )
               })}
             </div>
           </div>
 
-          {/* Features Section - Mobile First */}
           <div id="features" className="mb-12 sm:mb-16 md:mb-24">
             <div className="text-center mb-8 sm:mb-12">
               <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-text mb-3 sm:mb-4 px-4">
@@ -228,7 +219,7 @@ function HomePage() {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 md:gap-8">
               {features.map((feature) => {
-                const IconComponent = feature.icon;
+                const IconComponent = feature.icon
                 return (
                   <Link
                     key={feature.path}
@@ -249,12 +240,11 @@ function HomePage() {
                       <ArrowRightIcon className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                     </div>
                   </Link>
-                );
+                )
               })}
             </div>
           </div>
 
-          {/* How It Works - Mobile First */}
           <div id="how-it-works" className="mb-12 sm:mb-16 md:mb-24">
             <div className="text-center mb-8 sm:mb-12">
               <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-text mb-3 sm:mb-4 px-4">
@@ -280,7 +270,6 @@ function HomePage() {
             </div>
           </div>
 
-          {/* CTA Section - Mobile Optimized */}
           <div className="mb-12 sm:mb-16 md:mb-24">
             <div className="relative rounded-2xl sm:rounded-3xl bg-gradient-to-r from-primary to-secondary p-0.5">
               <div className="relative rounded-[15px] sm:rounded-[22px] bg-white p-8 sm:p-12 md:p-16 text-center">
@@ -311,7 +300,6 @@ function HomePage() {
         </div>
       </div>
 
-      {/* Footer - Mobile Optimized */}
       <footer className="bg-white border-t border-sky-100">
         <div className="px-4 sm:px-6 lg:px-8 py-8 sm:py-12 max-w-7xl mx-auto">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
@@ -348,10 +336,9 @@ function HomePage() {
         </div>
       </footer>
 
-      {/* Safe Area for Mobile Devices */}
       <div className="h-[env(safe-area-inset-bottom)]" />
     </div>
-  );
+  )
 }
 
-export default HomePage;
+export default HomePage

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type FormEvent, type ChangeEvent } from 'react';
 import { predictText } from '../services/api';
 import {
   EnvelopeIcon,
@@ -6,10 +6,17 @@ import {
   MagnifyingGlassIcon
 } from '@heroicons/react/24/outline';
 import ErrorMessage from './ErrorMessage';
+import type { PredictionResult } from '../types';
 
-function TextInputForm({ onSuccess, initialInputType = 'email' }) {
+interface Props {
+  onSuccess?: (result: PredictionResult) => void;
+  onError?: (error: Error) => void;
+  initialInputType?: 'email' | 'sms';
+}
+
+const TextInputForm: React.FC<Props> = ({ onSuccess, initialInputType = 'email' }) => {
   const [text, setText] = useState('');
-  const [inputType, setInputType] = useState(() => {
+  const [inputType, setInputType] = useState<'email' | 'sms'>(() => {
     return (initialInputType === 'email' || initialInputType === 'sms') 
       ? initialInputType 
       : 'email';
@@ -17,7 +24,7 @@ function TextInputForm({ onSuccess, initialInputType = 'email' }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleInputTypeChange = (type) => {
+  const handleInputTypeChange = (type: 'email' | 'sms') => {
     setInputType(type);
     const url = new URL(window.location.href);
     url.searchParams.set('type', type);
@@ -28,7 +35,7 @@ function TextInputForm({ onSuccess, initialInputType = 'email' }) {
   const charCount = text.length;
   const isValid = charCount >= minChars;
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!text.trim()) { setError('Please enter text to analyze'); return; }
     if (!isValid) { setError(`Text must be at least ${minChars} characters`); return; }
@@ -40,7 +47,7 @@ function TextInputForm({ onSuccess, initialInputType = 'email' }) {
       setText('');
     } catch (err) {
       setLoading(false);
-      setError(err.message || 'Failed to analyze text');
+      setError(err instanceof Error ? err.message : 'Failed to analyze text');
     }
   };
 
@@ -91,7 +98,7 @@ function TextInputForm({ onSuccess, initialInputType = 'email' }) {
         <textarea
           id="text-input"
           value={text}
-          onChange={(e) => { setText(e.target.value); setError(''); }}
+          onChange={(e: ChangeEvent<HTMLTextAreaElement>) => { setText(e.target.value); setError(''); }}
           placeholder={inputType === 'email' ? 'Paste email content to analyze for phishing...' : 'Enter SMS message to check for fraud...'}
           disabled={loading}
           rows={7}
@@ -121,7 +128,7 @@ function TextInputForm({ onSuccess, initialInputType = 'email' }) {
       <button
         type="submit"
         disabled={!isValid || loading}
-        className="w-full flex items-center justify-center gap-3 px-6 py-4 bg-cta text-white font-semibold rounded-xl hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cta focus-visible:ring-offset-2"
+        className="w-full flex items-center justify-center gap-3 px-6 py-4 bg-green-500 text-white font-semibold rounded-xl hover:bg-green-600 hover:shadow-lg hover:scale-[1.02] active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-none transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2 min-h-[56px]"
       >
         {loading ? (
           <>
@@ -137,6 +144,6 @@ function TextInputForm({ onSuccess, initialInputType = 'email' }) {
       </button>
     </form>
   );
-}
+};
 
 export default TextInputForm;

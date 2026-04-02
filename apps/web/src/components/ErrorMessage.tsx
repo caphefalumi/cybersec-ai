@@ -1,12 +1,20 @@
 import { ExclamationCircleIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
 
+interface ErrorMessageProps { 
+  message?: string;
+  description?: string;
+  retryable?: boolean;
+  onRetry?: () => void;
+  className?: string;
+}
+
 export default function ErrorMessage({ 
   message = 'An error occurred. Please try again.',
   description,
   retryable = false,
   onRetry,
   className = ''
-}) {
+}: ErrorMessageProps) {
   return (
     <div 
       className={`p-4 bg-danger/5 border border-danger/20 rounded-xl flex items-start gap-3 ${className}`}

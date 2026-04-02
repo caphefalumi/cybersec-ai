@@ -7,27 +7,26 @@ import {
   ShieldCheckIcon 
 } from '@heroicons/react/24/outline';
 
+const navItems = [
+  { path: '/#features', label: 'Features' },
+  { path: '/#how-it-works', label: 'How it Works' },
+  { path: '/#stats', label: 'Stats' },
+];
+
 function Navigation() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const location = useLocation();
   const { isAuthenticated, logout, user } = useAuth0();
 
-  const navItems = [
-    { path: '/', label: 'Home' },
-    { path: '/#features', label: 'Features' },
-    { path: '/#pricing', label: 'Pricing' },
-    { path: '/#contact', label: 'Contact' },
-  ];
-
-  const isActive = (path) => location.pathname === path;
+  const isActive = (path: string) => location.pathname === path;
 
   const handleSignOut = () => {
     logout({ logoutParams: { returnTo: window.location.origin } });
   };
 
   return (
-    <nav className="fixed top-4 left-4 right-4 z-50 bg-surface rounded-2xl shadow-lg border border-sky-100">
+    <nav className="fixed top-0 left-0 right-0 z-50 bg-surface border-b border-sky-100">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-16">
           <div className="flex items-center">
@@ -62,7 +61,7 @@ function Navigation() {
               <>
                 <Link
                   to="/dashboard"
-                  className="px-5 py-2 bg-cta text-white font-semibold rounded-lg hover:opacity-90 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cta focus-visible:ring-offset-2"
+                  className="px-5 py-2 bg-green-500 text-white font-semibold rounded-lg hover:opacity-90 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cta focus-visible:ring-offset-2"
                 >
                   Dashboard
                 </Link>
@@ -107,7 +106,7 @@ function Navigation() {
                 </Link>
                 <Link
                   to="/login"
-                  className="px-5 py-2 bg-cta text-white font-semibold rounded-lg hover:opacity-90 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cta focus-visible:ring-offset-2"
+                  className="px-5 py-2 bg-green-500 text-white font-semibold rounded-lg hover:opacity-90 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cta focus-visible:ring-offset-2"
                 >
                   Get Started
                 </Link>
@@ -132,7 +131,7 @@ function Navigation() {
       </div>
 
       {isMobileMenuOpen && (
-        <div className="md:hidden bg-surface border-t border-sky-100 rounded-b-2xl">
+        <div className="md:hidden bg-surface border-t border-sky-100">
           <div className="px-4 py-3 space-y-1">
             {navItems.map((item) => (
               <Link
@@ -154,7 +153,7 @@ function Navigation() {
                   <Link
                     to="/dashboard"
                     onClick={() => setIsMobileMenuOpen(false)}
-                    className="block px-4 py-3 bg-cta text-white font-semibold rounded-xl text-center cursor-pointer hover:opacity-90 transition-all duration-200"
+                    className="block px-4 py-3 bg-green-500 text-white font-semibold rounded-xl text-center cursor-pointer hover:opacity-90 transition-all duration-200"
                   >
                     Dashboard
                   </Link>
@@ -170,7 +169,7 @@ function Navigation() {
                   <Link
                     to="/login"
                     onClick={() => setIsMobileMenuOpen(false)}
-                    className="block px-4 py-3 bg-cta text-white font-semibold rounded-xl text-center cursor-pointer hover:opacity-90 transition-all duration-200"
+                    className="block px-4 py-3 bg-green-500 text-white font-semibold rounded-xl text-center cursor-pointer hover:opacity-90 transition-all duration-200"
                   >
                     Get Started
                   </Link>

@@ -1,22 +1,35 @@
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 
-function ModelMetrics({ metrics }) {
+interface Metrics {
+  accuracy?: number;
+  precision?: number;
+  recall?: number;
+  f1_score?: number;
+  model_name?: string;
+  version?: string;
+  training_date?: string;
+  [key: string]: string | number | undefined;
+}
+
+interface ModelMetricsProps { metrics: Metrics; }
+
+function ModelMetrics({ metrics }: ModelMetricsProps) {
   if (!metrics) return null;
 
-  const metricDefs = {
+  const metricDefs: Record<string, string> = {
     accuracy: 'Percentage of correct predictions',
     precision: 'Positive predictions that are correct',
     recall: 'Actual positives correctly identified',
     f1_score: 'Harmonic mean of precision and recall',
   };
 
-  const getMetricColor = (value) => {
+  const getMetricColor = (value: number): string => {
     if (value >= 0.9) return 'text-success';
     if (value >= 0.8) return 'text-warning';
     return 'text-danger';
   };
 
-  const getBarColor = (value) => {
+  const getBarColor = (value: number): string => {
     if (value >= 0.9) return 'bg-success';
     if (value >= 0.8) return 'bg-warning';
     return 'bg-danger';
@@ -26,7 +39,7 @@ function ModelMetrics({ metrics }) {
     <div className="bg-surface rounded-2xl p-6 shadow-card border border-sky-100">
       <h2 className="text-xl font-bold text-text mb-4">Model Performance Metrics</h2>
 
-      {metrics.f1_score < 0.8 && (
+      {metrics.f1_score !== undefined && metrics.f1_score < 0.8 && (
         <div className="mb-4 p-4 bg-warning/5 border border-warning/20 rounded-xl flex items-start gap-3" role="alert">
           <ExclamationTriangleIcon className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
           <div>
@@ -39,6 +52,7 @@ function ModelMetrics({ metrics }) {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         {Object.entries(metrics).map(([key, value]) => {
           if (['model_name', 'version', 'training_date'].includes(key)) return null;
+          if (typeof value !== 'number') return null;
           return (
             <div key={key} className="p-4 bg-background rounded-xl border border-sky-100 text-center">
               <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-2 capitalize">

@@ -1,25 +1,26 @@
-import axios from 'axios';
+import axios, { type AxiosInstance, type AxiosError, type AxiosResponse } from 'axios';
+import type { PredictionResult, UploadResponse, ChatMessage } from '../types';
 
-const api = axios.create({
+export const api: AxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000',
   timeout: 30000,
   headers: { 'Content-Type': 'application/json' },
 });
 
-const workerApi = axios.create({
+export const workerApi: AxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_WORKER_URL || 'https://cybersec-backend.toandang13.workers.dev',
   timeout: 30000,
   headers: { 'Content-Type': 'application/json' },
 });
 
-function handleResponseError(error) {
+function handleResponseError(error: AxiosError<{ error?: string; detail?: string }>) {
   if (error.response) {
     if (error.response.status === 401) {
       window.location.href = '/login';
       throw new Error('Session expired. Please sign in again.');
     }
     if (error.response.status === 429) {
-      const retryAfter = error.response.headers['retry-after'] || 60;
+      const retryAfter = error.response.headers['retry-after'] || '60';
       throw new Error(`Rate limit exceeded. Please try again in ${retryAfter} seconds.`);
     } else if (error.response.status === 413) {
       throw new Error('File size exceeds maximum limit (10MB).');
@@ -33,10 +34,10 @@ function handleResponseError(error) {
   throw new Error(error.message);
 }
 
-api.interceptors.response.use((r) => r, handleResponseError);
-workerApi.interceptors.response.use((r) => r, handleResponseError);
+api.interceptors.response.use((r: AxiosResponse) => r, handleResponseError);
+workerApi.interceptors.response.use((r: AxiosResponse) => r, handleResponseError);
 
-export const uploadCSV = async (file, modelType = 'random_forest') => {
+export const uploadCSV = async (file: File, modelType: string = 'random_forest'): Promise<UploadResponse> => {
   const formData = new FormData();
   formData.append('file', file);
   formData.append('model_type', modelType);
@@ -48,12 +49,12 @@ export const uploadCSV = async (file, modelType = 'random_forest') => {
   return response.data;
 };
 
-export const predictURL = async (url, modelType = 'xgboost') => {
+export const predictURL = async (url: string, modelType: string = 'xgboost'): Promise<PredictionResult> => {
   const response = await api.post('/api/predict/url', { url, model_type: modelType });
   return response.data;
 };
 
-export const predictText = async (text, inputType = 'email') => {
+export const predictText = async (text: string, inputType: string = 'email'): Promise<PredictionResult> => {
   const response = await api.post('/api/predict/text', {
     text,
     input_type: inputType,
@@ -61,8 +62,8 @@ export const predictText = async (text, inputType = 'email') => {
   return response.data;
 };
 
-export const getPredictions = async (page = 1, limit = 20, inputType = null, startDate = null, endDate = null) => {
-  const params = { page, limit };
+export const getPredictions = async (page: number = 1, limit: number = 20, inputType?: string | null, startDate?: string | null, endDate?: string | null) => {
+  const params: Record<string, number | string> = { page, limit };
   if (inputType) params.input_type = inputType;
   if (startDate) params.start_date = startDate;
   if (endDate) params.end_date = endDate;
@@ -71,17 +72,17 @@ export const getPredictions = async (page = 1, limit = 20, inputType = null, sta
   return response.data;
 };
 
-export const getPredictionById = async (id) => {
+export const getPredictionById = async (id: string) => {
   const response = await workerApi.get(`/api/predictions/${id}`);
   return response.data;
 };
 
-export const deletePrediction = async (id) => {
+export const deletePrediction = async (id: string) => {
   const response = await workerApi.delete(`/api/predictions/${id}`);
   return response.data;
 };
 
-export const sendChatMessage = async (message, history = []) => {
+export const sendChatMessage = async (message: string, history: ChatMessage[] = []) => {
   const response = await workerApi.post('/api/chatbot', {
     message,
     history,
@@ -89,7 +90,16 @@ export const sendChatMessage = async (message, history = []) => {
   return response.data;
 };
 
-export const streamChatMessage = async (message, onChunk, onDone) => {
+interface StreamData {
+  done?: boolean;
+  response?: string;
+}
+
+export const streamChatMessage = async (
+  message: string,
+  onChunk?: (chunk: string) => void,
+  onDone?: (data: StreamData) => void
+) => {
   const response = await fetch(`${import.meta.env.VITE_WORKER_URL || 'https://cybersec-history-worker.dangduytoan13l.workers.dev'}/api/chatbot/stream`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -122,8 +132,8 @@ export const streamChatMessage = async (message, onChunk, onDone) => {
           } else if (data.response) {
             if (onChunk) onChunk(data.response);
           }
-        } catch (e) {
-          // Skip malformed JSON
+        } catch {
+          // ignore parse errors
         }
       }
     }
@@ -133,10 +143,58 @@ export const streamChatMessage = async (message, onChunk, onDone) => {
     try {
       const data = JSON.parse(buffer.slice(6));
       if (onDone) onDone(data);
-    } catch (e) {
-      // Skip malformed JSON
+    } catch {
+      // ignore parse errors
     }
   }
 };
 
 export default api;
+
+// ── Profile Picture ─────────────────────────────────────────────────────────────
+
+const WORKER_URL = import.meta.env.VITE_WORKER_URL || 'https://cybersec-history-worker.dangduytoan13l.workers.dev';
+
+export interface AvatarUploadResponse {
+  success: boolean;
+  avatarUrl: string;
+  key: string;
+}
+
+export const uploadProfilePicture = async (file: File, accessToken: string): Promise<AvatarUploadResponse> => {
+  const formData = new FormData();
+  formData.append('avatar', file);
+  
+  const response = await fetch(`${WORKER_URL}/api/profile/avatar`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${accessToken}`,
+    },
+    body: formData,
+  });
+  
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || 'Failed to upload profile picture');
+  }
+  
+  return response.json();
+};
+
+export const deleteProfilePicture = async (accessToken: string): Promise<void> => {
+  const response = await fetch(`${WORKER_URL}/api/profile/avatar`, {
+    method: 'DELETE',
+    headers: {
+      'Authorization': `Bearer ${accessToken}`,
+    },
+  });
+  
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || 'Failed to delete profile picture');
+  }
+};
+
+export const getProfilePictureUrl = (filename: string): string => {
+  return `${WORKER_URL}/api/profile/avatar/${filename}`;
+};

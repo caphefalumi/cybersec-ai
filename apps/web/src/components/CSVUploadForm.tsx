@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, type FormEvent, type ChangeEvent } from 'react';
 import { uploadCSV } from '../services/api';
 import {
   CloudArrowUpIcon,
@@ -6,18 +6,29 @@ import {
   ArrowUpTrayIcon
 } from '@heroicons/react/24/outline';
 import ErrorMessage from './ErrorMessage';
+import type { UploadResponse } from '../types';
 
-function CSVUploadForm({ onSuccess }) {
-  const [file, setFile] = useState(null);
+interface FileMetadata {
+  name: string;
+  sizeBytes: number;
+}
+
+interface Props {
+  onSuccess?: (result: UploadResponse) => void;
+  onError?: (error: Error) => void;
+}
+
+const CSVUploadForm: React.FC<Props> = ({ onSuccess }) => {
+  const [file, setFile] = useState<File | null>(null);
   const [taskType, setTaskType] = useState('credit_card');
   const [modelType, setModelType] = useState('random_forest');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [fileMetadata, setFileMetadata] = useState(null);
+  const [fileMetadata, setFileMetadata] = useState<FileMetadata | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const fileInputRef = useRef(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const processFile = (selectedFile) => {
+  const processFile = (selectedFile: File | undefined) => {
     setError('');
     if (!selectedFile) { setFile(null); setFileMetadata(null); return; }
     if (!selectedFile.name.endsWith('.csv')) {
@@ -30,13 +41,13 @@ function CSVUploadForm({ onSuccess }) {
     setFileMetadata({ name: selectedFile.name, sizeBytes: selectedFile.size });
   };
 
-  const formatFileSize = (bytes) => {
+  const formatFileSize = (bytes: number): string => {
     if (bytes < 1024) return bytes + ' B';
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
     return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!file) { setError('Please select a file'); return; }
     setLoading(true); setError('');
@@ -45,10 +56,10 @@ function CSVUploadForm({ onSuccess }) {
       setLoading(false);
       if (onSuccess) onSuccess(result);
       setFile(null); setFileMetadata(null);
-      e.target.reset();
+      (e.target as HTMLFormElement).reset();
     } catch (err) {
       setLoading(false);
-      setError(err.message || 'Failed to upload file');
+      setError(err instanceof Error ? err.message : 'Failed to upload file');
     }
   };
 
@@ -68,7 +79,7 @@ function CSVUploadForm({ onSuccess }) {
         <select
           id="task-type"
           value={taskType}
-          onChange={(e) => setTaskType(e.target.value)}
+          onChange={(e: ChangeEvent<HTMLSelectElement>) => setTaskType(e.target.value)}
           disabled={loading}
           aria-label="Select task type"
           className="block w-full px-4 py-3 border-2 border-sky-200 rounded-xl bg-surface text-text focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all duration-200 cursor-pointer hover:border-primary/50 disabled:opacity-60 disabled:cursor-not-allowed"
@@ -99,7 +110,7 @@ function CSVUploadForm({ onSuccess }) {
             id="csv-file"
             type="file"
             accept=".csv"
-            onChange={(e) => processFile(e.target.files[0])}
+            onChange={(e: ChangeEvent<HTMLInputElement>) => processFile(e.target.files?.[0])}
             disabled={loading}
             className="hidden"
             aria-label="CSV file input"
@@ -129,7 +140,7 @@ function CSVUploadForm({ onSuccess }) {
         <select
           id="model-type"
           value={modelType}
-          onChange={(e) => setModelType(e.target.value)}
+          onChange={(e: ChangeEvent<HTMLSelectElement>) => setModelType(e.target.value)}
           disabled={loading}
           aria-label="Select model type"
           className="block w-full px-4 py-3 border-2 border-sky-200 rounded-xl bg-surface text-text focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all duration-200 cursor-pointer hover:border-primary/50 disabled:opacity-60 disabled:cursor-not-allowed"
@@ -145,7 +156,7 @@ function CSVUploadForm({ onSuccess }) {
       <button
         type="submit"
         disabled={!file || loading}
-        className="w-full flex items-center justify-center gap-3 px-6 py-4 bg-cta text-white font-semibold rounded-xl hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cta focus-visible:ring-offset-2"
+        className="w-full flex items-center justify-center gap-3 px-6 py-4 bg-green-500 text-white font-semibold rounded-xl hover:bg-green-600 hover:shadow-lg hover:scale-[1.02] active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-none transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2 min-h-[56px]"
       >
         {loading ? (
           <>
@@ -161,6 +172,6 @@ function CSVUploadForm({ onSuccess }) {
       </button>
     </form>
   );
-}
+};
 
 export default CSVUploadForm;

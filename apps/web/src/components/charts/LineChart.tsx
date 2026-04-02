@@ -20,7 +20,13 @@ ChartJS.register(
   Legend
 );
 
-function LineChart({ data, title = 'Confidence Score Distribution' }) {
+interface ChartData {
+  labels: string[];
+  values: number[];
+  colors?: string[];
+}
+
+function LineChart({ data, title = 'Confidence Score Distribution' }: { data: ChartData; title?: string }) {
   const chartData = {
     labels: data.labels || [],
     datasets: [
@@ -53,7 +59,7 @@ function LineChart({ data, title = 'Confidence Score Distribution' }) {
       },
       tooltip: {
         callbacks: {
-          label: function(context) {
+          label: function(context: { parsed: { y: number } }) {
             return `Confidence: ${context.parsed.y.toFixed(3)}`;
           },
         },
@@ -64,8 +70,8 @@ function LineChart({ data, title = 'Confidence Score Distribution' }) {
         beginAtZero: true,
         max: 1,
         ticks: {
-          callback: function(value) {
-            return value.toFixed(2);
+          callback: function(value: number | string) {
+            return Number(value).toFixed(2);
           },
         },
       },

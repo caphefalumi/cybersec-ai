@@ -1,28 +1,26 @@
-/**
- * LoadingSpinner Component
- * 
- * A reusable loading spinner component with design system integration.
- * Respects prefers-reduced-motion for accessibility.
- * 
- * @param {Object} props
- * @param {string} [props.size='md'] - Size: 'sm' | 'md' | 'lg'
- * @param {string} [props.color='primary'] - Color: 'primary' | 'white' | 'success'
- * @param {string} [props.label='Loading'] - Accessibility label
- * @param {string} [props.className] - Additional CSS classes
- */
+type SpinnerSize = 'sm' | 'md' | 'lg';
+type SpinnerColor = 'primary' | 'white' | 'success';
+
+interface LoadingSpinnerProps { 
+  size?: SpinnerSize; 
+  color?: SpinnerColor;
+  label?: string;
+  className?: string;
+}
+
 export default function LoadingSpinner({ 
   size = 'md', 
   color = 'primary',
   label = 'Loading',
   className = ''
-}) {
-  const sizeClasses = {
+}: LoadingSpinnerProps) {
+  const sizeClasses: Record<SpinnerSize, string> = {
     sm: 'w-4 h-4 border-2',
     md: 'w-8 h-8 border-3',
     lg: 'w-12 h-12 border-4',
   };
 
-  const colorClasses = {
+  const colorClasses: Record<SpinnerColor, string> = {
     primary: 'border-primary border-t-transparent',
     white: 'border-white border-t-transparent',
     success: 'border-success border-t-transparent',
@@ -42,10 +40,9 @@ export default function LoadingSpinner({
   );
 }
 
-/**
- * Full page loading state component
- */
-export function LoadingPage({ message = 'Loading...' }) {
+interface LoadingPageProps { message?: string; }
+
+export function LoadingPage({ message = 'Loading...' }: LoadingPageProps) {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background">
       <div className="text-center">
@@ -56,10 +53,9 @@ export function LoadingPage({ message = 'Loading...' }) {
   );
 }
 
-/**
- * Inline loading state for buttons
- */
-export function ButtonSpinner({ label = 'Loading' }) {
+interface ButtonSpinnerProps { label?: string; }
+
+export function ButtonSpinner({ label = 'Loading' }: ButtonSpinnerProps) {
   return (
     <>
       <div 

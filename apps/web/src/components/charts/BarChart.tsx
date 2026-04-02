@@ -18,7 +18,13 @@ ChartJS.register(
   Legend
 );
 
-function BarChart({ data, title = 'Fraud Distribution', multiColor = false }) {
+interface ChartData {
+  labels: string[];
+  values: number[];
+  colors?: string[];
+}
+
+function BarChart({ data, title = 'Fraud Distribution', multiColor = false }: { data: ChartData; title?: string; multiColor?: boolean }) {
   const getBackgroundColors = () => {
     if (multiColor && data.values) {
       // Design system gradient: danger → warning → success
@@ -70,7 +76,7 @@ function BarChart({ data, title = 'Fraud Distribution', multiColor = false }) {
       },
       tooltip: {
         callbacks: {
-          label: function(context) {
+          label: function(context: { dataset: { label?: string; data: number[] }; parsed: { y: number } }) {
             const label = context.dataset.label || '';
             const value = context.parsed.y;
             const total = context.dataset.data.reduce((a, b) => a + b, 0);
