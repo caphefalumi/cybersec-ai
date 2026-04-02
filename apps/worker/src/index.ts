@@ -7,6 +7,7 @@ import { generateText, streamText, tool } from 'ai';
 type Env = {
   AI: Fetcher;
   DB: D1Database;
+  AVATARS: R2Bucket;
 };
 
 type PredictionBody = {
@@ -50,6 +51,125 @@ app.get('/health', (c) => {
     service: 'history-worker',
     timestamp: new Date().toISOString(),
   });
+});
+
+// ── Profile Picture Endpoints ─────────────────────────────────────────────────────
+
+const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const MAX_SIZE = 2 * 1024 * 1024;
+
+app.post('/api/profile/avatar', async (c) => {
+  try {
+    const contentType = c.req.header('content-type') || '';
+    const authHeader = c.req.header('authorization') || '';
+    
+    if (!authHeader.startsWith('Bearer ')) {
+      return c.json({ error: 'Missing or invalid authorization header' }, 401);
+    }
+    
+    const token = authHeader.substring(7);
+    let userId: string;
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1]));
+      userId = payload.sub || payload.user_id || 'anonymous';
+    } catch {
+      userId = 'anonymous';
+    }
+    
+    const contentLength = parseInt(c.req.header('content-length') || '0');
+    if (contentLength > MAX_SIZE) {
+      return c.json({ error: 'File too large. Maximum size is 2MB' }, 400);
+    }
+    
+    const body = await c.req.arrayBuffer();
+    const mimeType = contentType.split(';')[0].trim().toLowerCase();
+    
+    if (!ALLOWED_TYPES.includes(mimeType)) {
+      return c.json({ error: 'Invalid file type. Allowed: JPEG, PNG, WebP, GIF' }, 400);
+    }
+    
+    const ext = mimeType.split('/')[1];
+    const fileName = `avatar-${userId}-${Date.now()}.${ext}`;
+    const key = `avatars/${fileName}`;
+    
+    await c.env.AVATARS.put(key, body, {
+      httpMetadata: {
+        contentType: mimeType,
+      },
+      customMetadata: {
+        userId,
+        uploadedAt: new Date().toISOString(),
+      }
+    });
+    
+    const avatarUrl = `/api/profile/avatar/${fileName}`;
+    
+    return c.json({
+      success: true,
+      avatarUrl,
+      key,
+    }, 201);
+    
+  } catch (error: any) {
+    console.error('Avatar upload error:', error);
+    return c.json({ error: error.message }, 500);
+  }
+});
+
+app.get('/api/profile/avatar/:filename', async (c) => {
+  try {
+    const filename = c.req.param('filename');
+    const key = `avatars/${filename}`;
+    
+    const object = await c.env.AVATARS.get(key);
+    
+    if (!object) {
+      return c.json({ error: 'Avatar not found' }, 404);
+    }
+    
+    const headers = new Headers();
+    headers.set('Content-Type', object.httpMetadata?.contentType || 'image/jpeg');
+    headers.set('Cache-Control', 'public, max-age=31536000');
+    headers.set('ETag', object.etag || '');
+    
+    return new Response(object.body, { headers });
+    
+  } catch (error: any) {
+    console.error('Avatar fetch error:', error);
+    return c.json({ error: error.message }, 500);
+  }
+});
+
+app.delete('/api/profile/avatar', async (c) => {
+  try {
+    const authHeader = c.req.header('authorization') || '';
+    
+    if (!authHeader.startsWith('Bearer ')) {
+      return c.json({ error: 'Missing or invalid authorization header' }, 401);
+    }
+    
+    const token = authHeader.substring(7);
+    let userId: string;
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1]));
+      userId = payload.sub || payload.user_id || 'anonymous';
+    } catch {
+      return c.json({ error: 'Invalid token' }, 401);
+    }
+    
+    const prefix = `avatars/avatar-${userId}-`;
+    const objects = await c.env.AVATARS.list({ prefix });
+    
+    for (const obj of objects.objects) {
+      await c.env.AVATARS.delete(obj.key);
+    }
+    
+    return c.json({ success: true, deleted: objects.objects.length });
+    
+  } catch (error: any) {
+    console.error('Avatar delete error:', error);
+    return c.json({ error: error.message }, 500);
+  }
 });
 
 app.get('/api/predictions', async (c) => {

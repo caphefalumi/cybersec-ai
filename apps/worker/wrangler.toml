@@ -7,12 +7,16 @@ compatibility_flags = ["nodejs_compat"]
 binding = "AI"
 
 # ── D1 Database binding ───────────────────────────────────────────────────────
-# After running `npx wrangler d1 create cybersec-history`, paste the
-# database_id from the output below.
 [[d1_databases]]
 binding = "DB"
 database_name = "cybersec-history"
 database_id = "81d96069-3896-4178-94a8-8a9f9723ec94"
+
+# ── R2 Bucket for profile pictures ─────────────────────────────────────────────
+# Run: npx wrangler r2 bucket create cybersec-avatars
+[[r2_buckets]]
+binding = "AVATARS"
+bucket_name = "cybersec-avatars"
 
 # ── Local dev ─────────────────────────────────────────────────────────────────
 [dev]
