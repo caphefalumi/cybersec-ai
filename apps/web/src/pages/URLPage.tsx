@@ -21,15 +21,29 @@ function URLPage() {
           </p>
         </div>
         
-        <div className="bg-white rounded-2xl p-8 md:p-12 shadow-card">
+        <div className="bg-white rounded-2xl p-5 sm:p-8 md:p-12 shadow-card">
           <URLInputForm onSuccess={handleSuccess} />
         </div>
       </div>
       
       {result && (
         <div className="max-w-3xl mx-auto mt-8">
-          <div className="bg-white rounded-2xl p-8 md:p-10 shadow-card">
-            <PredictionResult result={result as { is_phishing: boolean; confidence: number; model_type: string; risk_level?: string; analysis?: string }} type="url" />
+          <div className="bg-white rounded-2xl p-5 sm:p-8 md:p-10 shadow-card">
+            <PredictionResult
+              result={result as {
+                label: string;
+                confidence_score: number;
+                url?: string;
+                model_used?: string;
+                elapsed_time?: number;
+                is_uncertain?: boolean;
+                risk_level?: string;
+                risk_indicators?: Record<string, unknown>;
+                suspicious_keywords?: string[];
+                summary_statistics?: Record<string, unknown>;
+              }}
+              type="url"
+            />
           </div>
         </div>
       )}

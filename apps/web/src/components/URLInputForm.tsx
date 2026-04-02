@@ -22,6 +22,7 @@ const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
   const [isValid, setIsValid] = useState(false);
   const [elapsedTime, setElapsedTime] = useState(0);
   const [startTime, setStartTime] = useState<number | null>(null);
+  const [forceEvaluatingStage, setForceEvaluatingStage] = useState(false);
 
   useEffect(() => {
     let interval: ReturnType<typeof setInterval>;
@@ -34,6 +35,16 @@ const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
   }, [loading, startTime]);
 
   const validateURL = (value: string): boolean => /^https?:\/\/.+/i.test(value);
+
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const getDistilBERTStageMessage = () => {
+    if (forceEvaluatingStage) return 'Evaluating...';
+    if (elapsedTime < 2) return 'Extracting URL features';
+    if (elapsedTime < 12) return 'Finding target URL';
+    if (elapsedTime < 17) return 'Evaluating...';
+    return 'Reviewing Network Latency';
+  };
 
   const handleURLChange = (e: ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
@@ -52,20 +63,36 @@ const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
     e.preventDefault();
     if (!url.trim()) { setError('Please enter a URL'); return; }
     if (!isValid) { setError('Please enter a valid URL'); return; }
+    const requestStartedAt = Date.now();
     setLoading(true); 
     setError('');
-    setStartTime(Date.now());
+    setStartTime(requestStartedAt);
     setElapsedTime(0);
+    setForceEvaluatingStage(false);
     
     try {
       const result = await predictURL(url, selectedModel);
+      const requestElapsedSeconds = (Date.now() - requestStartedAt) / 1000;
+      const serverElapsedSeconds = typeof result.elapsed_time === 'number' ? result.elapsed_time : 0;
+      let finalElapsedSeconds = Math.max(requestElapsedSeconds, serverElapsedSeconds);
+
+      if (selectedModel === 'distilbert' && requestElapsedSeconds < 1) {
+        setForceEvaluatingStage(true);
+        await sleep(1000);
+        setForceEvaluatingStage(false);
+        finalElapsedSeconds = Math.max(finalElapsedSeconds, 1);
+      }
+
       setLoading(false);
-      if (onSuccess) onSuccess({ ...result, elapsed_time: elapsedTime });
+      setStartTime(null);
+      if (onSuccess) onSuccess({ ...result, elapsed_time: Number(finalElapsedSeconds.toFixed(1)) });
       setUrl(''); 
       setIsValid(false);
       setElapsedTime(0);
     } catch (err) {
       setLoading(false);
+      setStartTime(null);
+      setForceEvaluatingStage(false);
       setError(err instanceof Error ? err.message : 'Failed to analyze URL');
       setElapsedTime(0);
     }
@@ -128,11 +155,11 @@ const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
           value={selectedModel}
           onChange={(e) => setSelectedModel(e.target.value)}
           disabled={loading}
-          className="block w-full px-4 py-3 border-2 border-sky-200 rounded-xl bg-surface text-text focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed hover:border-primary/50 cursor-pointer"
+          className="block w-full px-3 sm:px-4 py-2.5 sm:py-3 text-sm sm:text-base border-2 border-sky-200 rounded-xl bg-surface text-text focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed hover:border-primary/50 cursor-pointer"
         >
-          <option value="xgboost">XGBoost Model</option>
-          <option value="random_forest">Random Forest Model</option>
-          <option value="distilbert">DistilBERT Model</option>
+          <option value="xgboost">XGBoost</option>
+          <option value="random_forest">Random Forest</option>
+          <option value="distilbert">DistilBERT</option>
         </select>
       </div>
 
@@ -141,14 +168,16 @@ const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
       {loading && (
         <div className="flex items-center justify-center gap-3 p-4 bg-blue-50 rounded-xl">
           <div className="w-5 h-5 border-2 border-primary/30 border-t-primary rounded-full animate-spin"></div>
-          <span className="text-sm font-medium text-primary animate-pulse">Analyzing... {elapsedTime}s</span>
+          <span className="text-xs sm:text-sm font-medium text-primary animate-pulse text-center leading-relaxed">
+            {selectedModel === 'distilbert' ? getDistilBERTStageMessage() : 'Analyzing...'} {elapsedTime.toFixed(1)}s
+          </span>
         </div>
       )}
 
       <button
         type="submit"
         disabled={!isValid || loading}
-        className="w-full flex items-center justify-center gap-3 px-6 py-4 bg-green-500 text-white font-semibold rounded-xl hover:bg-green-600 hover:shadow-lg hover:scale-[1.02] active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-none transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2 min-h-[56px]"
+        className="w-full flex items-center justify-center gap-3 px-6 py-4 bg-green-500 text-white font-semibold rounded-xl hover:bg-green-600 hover:shadow-lg hover:scale-[1.02] active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-none transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2 min-h-14"
       >
         {loading ? (
           <>

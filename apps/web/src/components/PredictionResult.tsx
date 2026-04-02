@@ -88,6 +88,8 @@ function PredictionResult({ result, type }: PredictionResultProps) {
   const config = getPredictionConfig(result.label);
   const confidence = result.confidence_score * 100;
   const confidenceColor = confidence >= 80 ? 'bg-success' : confidence >= 50 ? 'bg-warning' : 'bg-danger';
+  const hasElapsedTime = typeof result.elapsed_time === 'number' && Number.isFinite(result.elapsed_time);
+  const hasModelUsed = Boolean(result.model_used);
 
   return (
     <div className="bg-surface rounded-2xl p-6 md:p-8 shadow-card border border-sky-100">
@@ -140,10 +142,10 @@ function PredictionResult({ result, type }: PredictionResultProps) {
       )}
 
       { /* Model Information */ }
-      {(result.model_used || result.elapsed_time) && (
+      {(hasModelUsed || hasElapsedTime) && (
         <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-xl">
-          <div className="grid grid-cols-2 gap-4">
-            {result.model_used && (
+          <div className={`grid gap-4 ${hasModelUsed && hasElapsedTime ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {hasModelUsed && (
               <div>
                 <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide">Model Used</p>
                 <p className="text-sm font-semibold text-blue-900 mt-1">
@@ -151,14 +153,14 @@ function PredictionResult({ result, type }: PredictionResultProps) {
                   {result.model_used === 'PhiUSIILPhishingURL_random_forest' && 'Random Forest'}
                   {result.model_used === 'fallback_random_forest' && 'Random Forest (Fallback)'}
                   {result.model_used === 'distilbert' && 'DistilBERT'}
-                  {!['PhiUSIILPhishingURL_xgboost', 'PhiUSIILPhishingURL_random_forest', 'fallback_random_forest', 'distilbert'].includes(result.model_used) && result.model_used}
+                  {!['PhiUSIILPhishingURL_xgboost', 'PhiUSIILPhishingURL_random_forest', 'fallback_random_forest', 'distilbert'].includes(result.model_used || '') && result.model_used}
                 </p>
               </div>
             )}
-            {result.elapsed_time && (
+            {hasElapsedTime && (
               <div>
                 <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide">Analysis Time</p>
-                <p className="text-sm font-semibold text-blue-900 mt-1">{result.elapsed_time}s</p>
+                <p className="text-sm font-semibold text-blue-900 mt-1">{(result.elapsed_time as number).toFixed(1)}s</p>
               </div>
             )}
           </div>
@@ -168,7 +170,7 @@ function PredictionResult({ result, type }: PredictionResultProps) {
       { /* Uncertain warning */ }
       {result.is_uncertain && (
         <div className="mb-6 p-4 bg-warning/5 border border-warning/20 rounded-xl flex items-start gap-3" role="alert">
-          <ExclamationTriangleIcon className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
+          <ExclamationTriangleIcon className="w-5 h-5 text-warning shrink-0 mt-0.5" />
           <div>
             <p className="font-semibold text-warning text-sm">Low Confidence</p>
             <p className="text-sm text-text-muted mt-0.5">This prediction has low confidence. Manual review recommended.</p>

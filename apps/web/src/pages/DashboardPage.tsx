@@ -104,7 +104,7 @@ export default function DashboardPage() {
             <Link
               key={feature.title}
               to={feature.path}
-              className="group relative bg-white rounded-xl md:rounded-2xl p-4 md:p-6 border border-slate-100 hover:border-transparent transition-all duration-200 hover:-translate-y-1 overflow-hidden cursor-pointer"
+              className="group relative bg-white rounded-xl md:rounded-2xl p-4 md:p-6 border border-slate-100 hover:border-slate-200 transition-all duration-200 hover:-translate-y-1 overflow-hidden cursor-pointer"
               style={{ 
                 animationDelay: `${index * 100}ms`,
                 boxShadow: 'var(--shadow-card)'
@@ -116,20 +116,22 @@ export default function DashboardPage() {
                 e.currentTarget.style.boxShadow = 'var(--shadow-card)'
               }}
             >
-              <div className={`absolute inset-0 bg-gradient-to-br ${feature.gradient} opacity-0 group-hover:opacity-100 transition-opacity duration-500`} />
+              <div className={`absolute inset-0 bg-gradient-to-br ${feature.gradient} opacity-0 group-hover:opacity-20 transition-opacity duration-500`} />
+              <div className="absolute inset-0 bg-gradient-to-b from-white/70 via-white/45 to-white/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+              <div className={`absolute top-0 left-0 h-1 w-0 bg-gradient-to-r ${feature.gradient} group-hover:w-full transition-all duration-500`} />
                
               <div className="relative z-10">
-                <div className={`w-10 md:w-14 h-10 md:h-14 rounded-xl md:rounded-2xl bg-gradient-to-br ${feature.gradient} flex items-center justify-center mb-3 md:mb-5 shadow-lg group-hover:scale-110 group-hover:rotate-3 transition-all duration-500 ${feature.shadow}`}>
+                <div className={`w-10 md:w-14 h-10 md:h-14 rounded-xl md:rounded-2xl bg-gradient-to-br ${feature.gradient} flex items-center justify-center mb-3 md:mb-5 shadow-lg ring-2 ring-white/80 group-hover:scale-110 group-hover:rotate-3 transition-all duration-500 ${feature.shadow}`}>
                   <svg className="w-5 md:w-7 h-5 md:h-7 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={feature.icon} />
                   </svg>
                 </div>
-                <h3 className="font-bold text-slate-900 mb-1 md:mb-2 text-sm md:text-lg group-hover:text-white transition-colors duration-300">{feature.title}</h3>
-                <p className="text-xs md:text-sm text-slate-500 group-hover:text-white/80 transition-colors duration-300 leading-relaxed">{feature.description}</p>
+                <h3 className="font-bold text-slate-900 mb-1 md:mb-2 text-sm md:text-lg group-hover:text-slate-900 transition-colors duration-300">{feature.title}</h3>
+                <p className="text-xs md:text-sm text-slate-500 group-hover:text-slate-700 transition-colors duration-300 leading-relaxed">{feature.description}</p>
               </div>
                
               <div className="absolute bottom-4 right-4 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all duration-300">
-                <svg className="w-4 md:w-5 h-4 md:h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg className="w-4 md:w-5 h-4 md:h-5 text-slate-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
                 </svg>
               </div>

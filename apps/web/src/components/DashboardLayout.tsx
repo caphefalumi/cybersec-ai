@@ -17,7 +17,7 @@ import {
   CameraIcon,
   UserIcon
 } from '@heroicons/react/24/outline';
-import { uploadProfilePicture, getProfilePictureUrl } from '../services/api';
+import { uploadProfilePicture } from '../services/api';
 
 interface NavItem {
   path: string;
@@ -121,6 +121,11 @@ export default function DashboardLayout() {
     setIsSidebarOpen(false);
   };
 
+  const truncateEmail = (email: string) => {
+    const maxChars = 10;
+    return email.length > maxChars ? `${email.slice(0, maxChars)}...` : email;
+  };
+
   return (
     <div className="min-h-screen flex bg-background">
       {isSidebarOpen && (
@@ -150,7 +155,7 @@ export default function DashboardLayout() {
           </Link>
           <button
             onClick={() => setIsSidebarOpen(false)}
-            className="p-2 rounded-lg hover:bg-primary/10 text-text lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center"
+            className="p-2 rounded-lg hover:bg-primary/10 text-text lg:hidden min-h-11 min-w-11 flex items-center justify-center"
             aria-label="Close sidebar"
           >
             <XMarkIcon className="w-6 h-6" />
@@ -160,7 +165,7 @@ export default function DashboardLayout() {
         <nav className="flex-1 p-4 overflow-y-auto">
           {navSections.map((section, sectionIndex) => (
             <div key={section.title} className={sectionIndex > 0 ? 'mt-6' : ''}>
-              <div className="px-4 mb-2">
+              <div className={`px-4 mb-2 ${isSidebarExpanded ? 'block' : 'block lg:hidden'}`}>
                 <span className="text-xs uppercase tracking-wide font-semibold text-text-muted/60">
                   {section.title}
                 </span>
@@ -175,17 +180,21 @@ export default function DashboardLayout() {
                       to={item.path}
                       onClick={handleNavClick}
                       className={`group flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 cursor-pointer ${
+                        isSidebarExpanded ? 'lg:justify-start' : 'lg:justify-center lg:px-2'
+                      } ${
                         isActive
                           ? 'bg-primary/10 text-primary shadow-sm'
                           : 'text-text-muted hover:bg-primary/5 hover:text-primary hover:translate-x-1'
                       }`}
                     >
-                      <IconComponent className={`w-5 h-5 flex-shrink-0 transition-transform duration-200 ${
+                      <IconComponent className={`w-5 h-5 shrink-0 transition-transform duration-200 ${
                         isActive ? 'scale-110' : 'group-hover:scale-105'
                       }`} />
-                      <span className="font-medium hidden lg:block truncate">{item.label}</span>
+                      <span className={`font-medium truncate ${isSidebarExpanded ? 'block' : 'block lg:hidden'}`}>
+                        {item.label}
+                      </span>
                       {isActive && (
-                        <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+                        <div className={`ml-auto w-1.5 h-1.5 rounded-full bg-primary animate-pulse ${isSidebarExpanded ? 'block' : 'block lg:hidden'}`} />
                       )}
                     </Link>
                   );
@@ -217,9 +226,11 @@ export default function DashboardLayout() {
                   <span>{user?.name?.[0]?.toUpperCase() || 'U'}</span>
                 )}
               </div>
-              <div className="flex-1 text-left hidden lg:block">
+              <div className={`flex-1 text-left ${isSidebarExpanded ? 'block' : 'block lg:hidden'}`}>
                 <div className="text-sm font-medium text-text truncate">{user?.name || 'User'}</div>
-                <div className="text-xs text-text-muted truncate">{user?.email || 'user@example.com'}</div>
+                <div className="text-xs text-text-muted truncate">
+                  {truncateEmail(user?.email || 'guest@example.com')}
+                </div>
               </div>
             </button>
 
@@ -270,7 +281,7 @@ export default function DashboardLayout() {
         <header className="lg:hidden bg-surface border-b border-sky-100 p-4 flex items-center justify-between sticky top-0 z-30">
           <button
             onClick={() => setIsSidebarOpen(true)}
-            className="p-2 rounded-lg hover:bg-primary/10 text-text min-h-[44px] min-w-[44px] flex items-center justify-center"
+            className="p-2 rounded-lg hover:bg-primary/10 text-text min-h-11 min-w-11 flex items-center justify-center"
             aria-label="Open menu"
           >
             <Bars3Icon className="w-6 h-6" />

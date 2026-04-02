@@ -10,7 +10,8 @@ ChartJS.register(ArcElement, Tooltip, Legend);
 
 function DoughnutChart({ confidence, label }: { confidence: number; label: string }) {
   const isPhishing = label === 'Phishing' || label === 'Fraud' || label === 'Not Legit';
-  const confidencePercent = (confidence * 100).toFixed(1);
+  const confidenceValue = confidence * 100;
+  const confidencePercent = confidenceValue >= 99.95 ? '100' : confidenceValue.toFixed(1);
   // Design system colors: success=#22C55E, danger=#EF4444, surface=#FFFFFF
   const mainColor = isPhishing ? '#EF4444' : '#22C55E';
   const mainColorAlpha = isPhishing ? 'rgba(239,68,68,0.85)' : 'rgba(34,197,94,0.85)';
@@ -30,7 +31,7 @@ function DoughnutChart({ confidence, label }: { confidence: number; label: strin
   const options = {
     responsive: true,
     maintainAspectRatio: false,
-    cutout: '70%',
+    cutout: '74%',
     plugins: {
       legend: {
         display: false,
@@ -46,13 +47,13 @@ function DoughnutChart({ confidence, label }: { confidence: number; label: strin
   };
 
   return (
-    <div className="relative w-full h-48">
+    <div className="relative w-full h-44 sm:h-52">
       <Doughnut data={chartData} options={options} />
       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-        <p className={`text-4xl font-bold ${isPhishing ? 'text-danger' : 'text-success'}`}>
+        <p className={`text-2xl sm:text-3xl font-bold leading-none text-center px-2 ${isPhishing ? 'text-danger' : 'text-success'}`}>
           {confidencePercent}%
         </p>
-        <p className="text-sm text-text-muted mt-1">Confidence</p>
+        <p className="text-xs sm:text-sm text-text-muted mt-1">Confidence</p>
       </div>
     </div>
   );
