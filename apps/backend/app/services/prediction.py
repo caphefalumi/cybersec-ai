@@ -547,13 +547,14 @@ class PredictionService:
         url_char_prob: float,
         continuation_rate: float,
     ) -> str:
-        url_text_clean = clean_text(url)
+        # Match notebook-style URL preprocessing used by CSV URL pipeline.
+        url_text_clean = clean_text_notebook_style(url)
         return (
             url_text_clean
-            + " URLSimilarityIndex=" + f"{url_similarity_index:.6f}"
-            + " IsHTTPS=" + str(int(https_flag))
-            + " URLCharProb=" + f"{url_char_prob:.6f}"
-            + " CharContinuationRate=" + f"{continuation_rate:.6f}"
+            + " URLSimilarityIndex=" + str(url_similarity_index)
+            + " IsHTTPS=" + str(https_flag)
+            + " URLCharProb=" + str(url_char_prob)
+            + " CharContinuationRate=" + str(continuation_rate)
         )
     
     def _predict_url_distilbert(self, url: str) -> Dict[str, Any]:
