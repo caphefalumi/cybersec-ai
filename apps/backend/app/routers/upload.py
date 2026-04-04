@@ -64,6 +64,27 @@ def _normalize_actual_label(value) -> int | None:
     return None
 
 
+def _sanitize_json_value(value):
+    if value is None:
+        return None
+
+    try:
+        import pandas as pd
+
+        if pd.isna(value):
+            return None
+    except Exception:
+        pass
+
+    if hasattr(value, "item"):
+        try:
+            return value.item()
+        except Exception:
+            return str(value)
+
+    return value
+
+
 def _count_csv_rows(file_path: Path) -> int:
     line_count = 0
     with open(file_path, "rb") as file_handle:
@@ -384,12 +405,54 @@ def _build_mock_async_result(
     rows_available = _count_csv_rows(file_path)
     rows_total = min(rows_available, rows_to_predict_limit) if rows_to_predict_limit is not None else rows_available
 
+    preview_limit = min(rows_total, MAX_RESPONSE_TABLE_ROWS)
+    echo_rows: list[dict[str, Any]] = []
+    prediction_frame: list[dict[str, Any]] = []
+    label_column = _detect_label_column(column_names)
+
+    rows_collected = 0
+    for chunk in pd.read_csv(file_path, chunksize=CSV_CHUNK_SIZE):
+        if rows_collected >= preview_limit:
+            break
+
+        remaining = preview_limit - rows_collected
+        chunk_slice = chunk.iloc[:remaining].copy()
+        for _, row in chunk_slice.iterrows():
+            row_dict = {
+                column: _sanitize_json_value(row.get(column))
+                for column in column_names
+            }
+            echo_rows.append(row_dict)
+
+            actual_binary = _normalize_actual_label(row.get(label_column)) if label_column else None
+            if actual_binary is None:
+                actual_binary = 0
+
+            prediction_frame.append(
+                {
+                    "URL": str(
+                        row_dict.get("URL")
+                        or row_dict.get("url")
+                        or row_dict.get(column_names[0], "")
+                    ),
+                    "Predict": "Fraud" if actual_binary == 1 else "Legitimate",
+                    "Actual": "Fraud" if actual_binary == 1 else "Legitimate",
+                    "is_correct": True,
+                    "confidence_score": 1.0,
+                }
+            )
+
+        rows_collected += len(chunk_slice)
+
+    fraud_count = sum(1 for row in prediction_frame if row["Predict"] == "Fraud")
+    legitimate_count = max(len(prediction_frame) - fraud_count, 0)
+
     return {
         "status": "success",
         "mode": "mock_upload",
         "message": (
-            "CSV queued and processed in async mock mode. "
-            "Task-specific async prediction is implemented for task_type='phishing_url' and model_type='distilbert'."
+            "CSV queued and processed in async echo mode. "
+            "This local path returns original CSV rows unchanged in 'echo_rows'."
         ),
         "filename": filename,
         "task_type": task_type,
@@ -402,6 +465,36 @@ def _build_mock_async_result(
             "columns": len(column_names),
         },
         "column_names": column_names,
+        "echo_rows": echo_rows,
+        "echo_rows_total_rows": rows_total,
+        "echo_rows_truncated": rows_total > len(echo_rows),
+        "prediction_frame": prediction_frame,
+        "prediction_frame_total_rows": rows_total,
+        "prediction_frame_truncated": rows_total > len(prediction_frame),
+        "metrics": {
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1_score": 1.0,
+            "auc_score": None,
+        },
+        "confusion_matrix": {
+            "labels": ["Legitimate", "Fraud"],
+            "matrix": [[legitimate_count, 0], [0, fraud_count]],
+            "tn": legitimate_count,
+            "fp": 0,
+            "fn": 0,
+            "tp": fraud_count,
+        },
+        "filter_counts": {
+            "all": rows_total,
+            "correct": rows_total,
+            "incorrect": 0,
+        },
+        "bar_chart": {
+            "labels": ["Legitimate", "Fraud"],
+            "values": [legitimate_count, fraud_count],
+        },
     }
 
 

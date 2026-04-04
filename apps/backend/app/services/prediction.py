@@ -541,18 +541,41 @@ class PredictionService:
             features.append(0)
         return features[:30]
     
-    def predict_csv(self, df: pd.DataFrame, model_type: ModelType = "random_forest") -> Dict[str, Any]:
+    def predict_csv(
+        self,
+        df: pd.DataFrame,
+        model_type: ModelType = "random_forest",
+        threshold_override: Optional[float] = None,
+        use_bundle_threshold: bool = True,
+    ) -> Dict[str, Any]:
         # Map model_type to actual filenames in app/models/
         csv_model_map = {
             "random_forest": "credit_card_1",
             "xgboost": "credit_card_2",
         }
         model_name = csv_model_map.get(model_type, "credit_card_1")
+        threshold = 0.5
         try:
             model = self.registry.load_model(model_name)
         except FileNotFoundError:
             logger.warning(f"Model {model_name} not found, using fallback")
             model = self._get_fallback_model(model_type)
+        except Exception as exc:
+            logger.warning(
+                "Model %s failed to load (%s). Falling back to in-memory %s model.",
+                model_name,
+                exc,
+                model_type,
+            )
+            model = self._get_fallback_model(model_type)
+
+        if isinstance(model, dict) and "model" in model:
+            if use_bundle_threshold:
+                threshold = float(model.get("threshold", 0.5))
+            model = model["model"]
+
+        if threshold_override is not None:
+            threshold = float(threshold_override)
         
         feature_cols = [col for col in df.columns if col.lower() not in ["id", "class", "label", "is_fraud", "fraud"]]
         if not feature_cols:
@@ -566,8 +589,12 @@ class PredictionService:
             X = np.hstack([X, padding])
         X = X[:, :30]
         
-        predictions = model.predict(X)
-        probabilities = model.predict_proba(X)[:, 1] if hasattr(model, "predict_proba") else predictions
+        if hasattr(model, "predict_proba"):
+            probabilities = model.predict_proba(X)[:, 1]
+            predictions = (probabilities >= threshold).astype(int)
+        else:
+            predictions = model.predict(X)
+            probabilities = predictions.astype(float)
         
         labels = ["Fraud" if p == 1 else "Legitimate" for p in predictions]
         confidence_scores = probabilities.tolist()
@@ -928,18 +955,26 @@ class PredictionService:
         except FileNotFoundError:
             logger.warning("Model email not found, using fallback")
             email_bundle = None
+        bundle_threshold = 0.5
         
         if isinstance(email_bundle, dict) and "vectorizer" in email_bundle and "model" in email_bundle:
             vectorizer = email_bundle["vectorizer"]
             model = email_bundle["model"]
+            threshold_candidate = email_bundle.get("threshold")
+            if isinstance(threshold_candidate, (int, float)):
+                bundle_threshold = float(threshold_candidate)
             features = vectorizer.transform([text])
         else:
             # Fallback: use hand-crafted features
             model = email_bundle if email_bundle is not None else self._get_fallback_model("logistic_regression")
             features = np.array(self._extract_text_features(text)).reshape(1, -1)
-        
-        prediction = int(model.predict(features)[0])
-        probability = float(model.predict_proba(features)[0][1]) if hasattr(model, "predict_proba") else float(prediction)
+
+        if hasattr(model, "predict_proba"):
+            probability = float(model.predict_proba(features)[0][1])
+            prediction = int(probability >= bundle_threshold)
+        else:
+            prediction = int(model.predict(features)[0])
+            probability = float(prediction)
         
         label = "Phishing" if prediction == 1 else "Legitimate"
         uncertain = bool(probability < 0.6 or probability > 0.9)
