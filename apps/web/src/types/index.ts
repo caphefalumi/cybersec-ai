@@ -13,8 +13,59 @@ export interface PredictionResult {
 }
 
 export interface UploadResponse {
-  predictions: PredictionResult[];
-  total: number;
+  status: 'queued' | 'success' | 'failed' | string;
+  job_id?: string;
+  status_url?: string;
+  result_url?: string;
+  file_size_bytes?: number;
+  rows_to_predict_requested?: '5000' | '10000' | '100000' | 'all';
+  rows_predicted?: number;
+  rows_available?: number;
+  mode?: 'mock_upload' | 'task_specific_prediction';
+  message?: string;
+  filename?: string;
+  task_type?: string;
+  model_type?: string;
+  data_shape?: {
+    rows: number;
+    columns: number;
+  };
+  column_names?: string[];
+  prediction_frame?: Array<{
+    URL: string;
+    Predict: 'Legitimate' | 'Fraud';
+    Actual: 'Legitimate' | 'Fraud';
+    is_correct: boolean;
+    confidence_score: number;
+  }>;
+  prediction_frame_total_rows?: number;
+  prediction_frame_truncated?: boolean;
+  metrics?: {
+    accuracy: number;
+    precision: number;
+    recall: number;
+    f1_score: number;
+    auc_score: number | null;
+  };
+  confusion_matrix?: {
+    labels: ['Legitimate', 'Fraud'];
+    matrix: number[][];
+    tn: number;
+    fp: number;
+    fn: number;
+    tp: number;
+  };
+  filter_counts?: {
+    all: number;
+    correct: number;
+    incorrect: number;
+  };
+  bar_chart?: {
+    labels: ['Legitimate', 'Fraud'];
+    values: number[];
+  };
+  predictions?: PredictionResult[];
+  total?: number;
 }
 
 // =====================

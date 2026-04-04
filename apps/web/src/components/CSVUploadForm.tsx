@@ -8,6 +8,14 @@ import {
 import ErrorMessage from './ErrorMessage';
 import type { UploadResponse } from '../types';
 
+type TaskType = 'credit_card' | 'phishing_url' | 'phishing_email' | 'phishing_sms';
+type RowsToPredictOption = '5000' | '10000' | '100000' | 'all';
+
+interface ModelOption {
+  value: string;
+  label: string;
+}
+
 interface FileMetadata {
   name: string;
   sizeBytes: number;
@@ -18,15 +26,48 @@ interface Props {
   onError?: (error: Error) => void;
 }
 
-const CSVUploadForm: React.FC<Props> = ({ onSuccess }) => {
+const TASK_OPTIONS: Array<{ value: TaskType; label: string }> = [
+  { value: 'credit_card', label: 'Detect Credit Card Fraud' },
+  { value: 'phishing_url', label: 'Detect Phishing URL' },
+  { value: 'phishing_email', label: 'Detect Phishing Email' },
+  { value: 'phishing_sms', label: 'Detect Phishing SMS' },
+];
+
+const MODEL_OPTIONS_BY_TASK: Record<TaskType, ModelOption[]> = {
+  credit_card: [
+    { value: 'knn', label: 'KNN' },
+    { value: 'xgboost', label: 'XGBoost' },
+  ],
+  phishing_url: [
+    { value: 'random_forest', label: 'Random Forest' },
+    { value: 'xgboost', label: 'XGBoost' },
+    { value: 'distilbert', label: 'DistilBERT' },
+  ],
+  phishing_email: [
+    { value: 'random_forest', label: 'Random Forest' },
+    { value: 'tfidf', label: 'TF-IDF' },
+    { value: 'distilbert', label: 'DistilBERT' },
+  ],
+  phishing_sms: [
+    { value: 'electra_small_discriminator', label: 'Electra Small Discriminator' },
+    { value: 'tinybert', label: 'TinyBERT' },
+    { value: 'distilbert', label: 'DistilBERT' },
+  ],
+};
+
+const CSVUploadForm: React.FC<Props> = ({ onSuccess, onError }) => {
   const [file, setFile] = useState<File | null>(null);
-  const [taskType, setTaskType] = useState('credit_card');
-  const [modelType, setModelType] = useState('random_forest');
+  const [taskType, setTaskType] = useState<TaskType | ''>('');
+  const [modelType, setModelType] = useState('');
   const [loading, setLoading] = useState(false);
+  const [rowsToPredict, setRowsToPredict] = useState<RowsToPredictOption>('all');
   const [error, setError] = useState('');
   const [fileMetadata, setFileMetadata] = useState<FileMetadata | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const modelOptions = taskType ? MODEL_OPTIONS_BY_TASK[taskType] : [];
+  const isDistilBertSelected = modelType === 'distilbert';
+  const estimatedSeconds = rowsToPredict === 'all' ? null : Number(rowsToPredict) / 1000;
 
   const processFile = (selectedFile: File | undefined) => {
     setError('');
@@ -34,8 +75,8 @@ const CSVUploadForm: React.FC<Props> = ({ onSuccess }) => {
     if (!selectedFile.name.endsWith('.csv')) {
       setError('Please select a CSV file'); setFile(null); setFileMetadata(null); return;
     }
-    if (selectedFile.size > 10 * 1024 * 1024) {
-      setError('File size exceeds 10MB limit'); setFile(null); setFileMetadata(null); return;
+    if (selectedFile.size > 700 * 1024 * 1024) {
+      setError('File size exceeds 700MB limit'); setFile(null); setFileMetadata(null); return;
     }
     setFile(selectedFile);
     setFileMetadata({ name: selectedFile.name, sizeBytes: selectedFile.size });
@@ -49,17 +90,23 @@ const CSVUploadForm: React.FC<Props> = ({ onSuccess }) => {
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!taskType) { setError('Please select a task type'); return; }
+    if (!modelType) { setError('Please select a model type'); return; }
     if (!file) { setError('Please select a file'); return; }
     setLoading(true); setError('');
     try {
-      const result = await uploadCSV(file, modelType);
+      const result = await uploadCSV(file, taskType, modelType, rowsToPredict);
       setLoading(false);
       if (onSuccess) onSuccess(result);
+      setTaskType('');
+      setModelType('');
+      setRowsToPredict('all');
       setFile(null); setFileMetadata(null);
       (e.target as HTMLFormElement).reset();
     } catch (err) {
       setLoading(false);
       setError(err instanceof Error ? err.message : 'Failed to upload file');
+      if (err instanceof Error && onError) onError(err);
     }
   };
 
@@ -79,15 +126,78 @@ const CSVUploadForm: React.FC<Props> = ({ onSuccess }) => {
         <select
           id="task-type"
           value={taskType}
-          onChange={(e: ChangeEvent<HTMLSelectElement>) => setTaskType(e.target.value)}
+          onChange={(e: ChangeEvent<HTMLSelectElement>) => {
+            const nextTaskType = e.target.value as TaskType | '';
+            setTaskType(nextTaskType);
+            setModelType('');
+            setRowsToPredict('all');
+            setError('');
+          }}
           disabled={loading}
           aria-label="Select task type"
           className="block w-full px-4 py-3 border-2 border-sky-200 rounded-xl bg-surface text-text focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all duration-200 cursor-pointer hover:border-primary/50 disabled:opacity-60 disabled:cursor-not-allowed"
         >
-          <option value="credit_card">Credit Card Fraud</option>
-          <option value="sms_email_url">SMS, Email, URL</option>
+          <option value="">Select task type</option>
+          {TASK_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>{option.label}</option>
+          ))}
         </select>
       </div>
+
+      {/* Model Type */}
+      <div>
+        <label htmlFor="model-type" className="block text-sm font-semibold text-text mb-2">
+          Model Type
+        </label>
+        <select
+          id="model-type"
+          value={modelType}
+          onChange={(e: ChangeEvent<HTMLSelectElement>) => {
+            setModelType(e.target.value);
+            setRowsToPredict('all');
+          }}
+          disabled={loading || !taskType}
+          aria-label="Select model type"
+          className="block w-full px-4 py-3 border-2 border-sky-200 rounded-xl bg-surface text-text focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all duration-200 cursor-pointer hover:border-primary/50 disabled:opacity-60 disabled:cursor-not-allowed"
+        >
+          <option value="">{taskType ? 'Select model type' : 'Select task type first'}</option>
+          {modelOptions.map((option) => (
+            <option key={option.value} value={option.value}>{option.label}</option>
+          ))}
+        </select>
+      </div>
+
+      {isDistilBertSelected && (
+        <>
+          <div>
+            <label htmlFor="rows-to-predict" className="block text-sm font-semibold text-text mb-2">
+              Rows to Predict
+            </label>
+            <select
+              id="rows-to-predict"
+              value={rowsToPredict}
+              onChange={(e: ChangeEvent<HTMLSelectElement>) => setRowsToPredict(e.target.value as RowsToPredictOption)}
+              disabled={loading}
+              aria-label="Select rows to predict"
+              className="block w-full px-4 py-3 border-2 border-sky-200 rounded-xl bg-surface text-text focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all duration-200 cursor-pointer hover:border-primary/50 disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <option value="5000">5,000 rows</option>
+              <option value="10000">10,000 rows</option>
+              <option value="100000">100,000 rows</option>
+              <option value="all">All available rows</option>
+            </select>
+          </div>
+
+          <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl">
+            <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide">Estimated Prediction Time</p>
+            <p className="text-sm text-blue-900 mt-1">
+              {estimatedSeconds === null
+                ? 'All rows selected. Estimate uses 2.5 seconds per 1,000 rows and will depend on file row count.'
+                : `~${(estimatedSeconds * 2.5).toFixed(0)} seconds (1,000 rows = 2.5 second).`}
+            </p>
+          </div>
+        </>
+      )}
 
       {/* File Drop Zone */}
       <div>
@@ -119,35 +229,17 @@ const CSVUploadForm: React.FC<Props> = ({ onSuccess }) => {
             <div className="flex flex-col items-center gap-3">
               <CheckCircleIcon className="w-12 h-12 text-success" />
               <p className="text-base font-semibold text-text">{fileMetadata?.name}</p>
-              <p className="text-sm text-text-muted">{formatFileSize(fileMetadata?.sizeBytes)}</p>
+              <p className="text-sm text-text-muted">{fileMetadata ? formatFileSize(fileMetadata.sizeBytes) : ''}</p>
               <p className="text-sm text-success font-medium">Click or drag to replace</p>
             </div>
           ) : (
             <div className="flex flex-col items-center gap-3">
               <CloudArrowUpIcon className="w-12 h-12 text-text-muted" />
               <p className="text-base font-semibold text-text">Drop your CSV file here</p>
-              <p className="text-sm text-text-muted">or click to browse (max 10MB)</p>
+              <p className="text-sm text-text-muted">or click to browse (max 700MB)</p>
             </div>
           )}
         </div>
-      </div>
-
-      {/* Model Type */}
-      <div>
-        <label htmlFor="model-type" className="block text-sm font-semibold text-text mb-2">
-          Model Type
-        </label>
-        <select
-          id="model-type"
-          value={modelType}
-          onChange={(e: ChangeEvent<HTMLSelectElement>) => setModelType(e.target.value)}
-          disabled={loading}
-          aria-label="Select model type"
-          className="block w-full px-4 py-3 border-2 border-sky-200 rounded-xl bg-surface text-text focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all duration-200 cursor-pointer hover:border-primary/50 disabled:opacity-60 disabled:cursor-not-allowed"
-        >
-          <option value="random_forest">Random Forest</option>
-          <option value="xgboost">XGBoost</option>
-        </select>
       </div>
 
       {error && <ErrorMessage message={error} />}
@@ -155,8 +247,8 @@ const CSVUploadForm: React.FC<Props> = ({ onSuccess }) => {
       {/* Submit */}
       <button
         type="submit"
-        disabled={!file || loading}
-        className="w-full flex items-center justify-center gap-3 px-6 py-4 bg-green-500 text-white font-semibold rounded-xl hover:bg-green-600 hover:shadow-lg hover:scale-[1.02] active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-none transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2 min-h-[56px]"
+        disabled={!taskType || !modelType || !file || loading}
+        className="w-full flex items-center justify-center gap-3 px-6 py-4 bg-green-500 text-white font-semibold rounded-xl hover:bg-green-600 hover:shadow-lg hover:scale-[1.02] active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-none transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2 min-h-14"
       >
         {loading ? (
           <>

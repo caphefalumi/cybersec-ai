@@ -104,10 +104,12 @@ async def log_requests(request: Request, call_next):
     return response
 
 from .routers.predict import router as predict_router
-from .routers.upload import upload_csv
+from .routers.upload import upload_csv, get_upload_job_status, get_upload_job_result
 
 app.include_router(predict_router)
 app.add_api_route("/api/upload", upload_csv, methods=["POST"])
+app.add_api_route("/api/upload/jobs/{job_id}", get_upload_job_status, methods=["GET"])
+app.add_api_route("/api/upload/jobs/{job_id}/result", get_upload_job_result, methods=["GET"])
 
 
 @app.get("/health")

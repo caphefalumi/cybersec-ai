@@ -21,6 +21,7 @@ function ModelMetrics({ metrics }: ModelMetricsProps) {
     precision: 'Positive predictions that are correct',
     recall: 'Actual positives correctly identified',
     f1_score: 'Harmonic mean of precision and recall',
+    auc_score: 'Ability of the model to distinguish between classes',
   };
 
   const getMetricColor = (value: number): string => {
@@ -65,7 +66,7 @@ function ModelMetrics({ metrics }: ModelMetricsProps) {
                 <div className={`h-full rounded-full ${getBarColor(value)}`} style={{ width: `${value * 100}%` }} />
               </div>
               <p className="text-xs text-text-muted mt-2" title={metricDefs[key]}>
-                {metricDefs[key]?.substring(0, 28)}
+                {metricDefs[key] || 'No description available'}
               </p>
             </div>
           );

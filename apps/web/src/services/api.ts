@@ -1,19 +1,28 @@
 import axios, { type AxiosInstance, type AxiosError, type AxiosResponse } from 'axios';
 import type { PredictionResult, UploadResponse, ChatMessage } from '../types';
 
+const DEFAULT_API_TIMEOUT_MS = 120000;
+const UPLOAD_REQUEST_TIMEOUT_MS = 900000;
+const UPLOAD_JOB_STATUS_TIMEOUT_MS = 180000;
+const UPLOAD_JOB_RESULT_TIMEOUT_MS = 900000;
+
 export const api: AxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000',
-  timeout: 30000,
+  timeout: DEFAULT_API_TIMEOUT_MS,
   headers: { 'Content-Type': 'application/json' },
 });
 
 export const workerApi: AxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_WORKER_URL || 'https://cybersec-backend.toandang13.workers.dev',
-  timeout: 30000,
+  timeout: DEFAULT_API_TIMEOUT_MS,
   headers: { 'Content-Type': 'application/json' },
 });
 
 function handleResponseError(error: AxiosError<{ error?: string; detail?: string }>) {
+  if (error.code === 'ECONNABORTED') {
+    throw new Error('Request timed out while waiting for server response. Please wait and retry.');
+  }
+
   if (error.response) {
     if (error.response.status === 401) {
       window.location.href = '/login';
@@ -22,9 +31,11 @@ function handleResponseError(error: AxiosError<{ error?: string; detail?: string
     if (error.response.status === 429) {
       const retryAfter = error.response.headers['retry-after'] || '60';
       throw new Error(`Rate limit exceeded. Please try again in ${retryAfter} seconds.`);
-    } else if (error.response.status === 413) {
-      throw new Error('File size exceeds maximum limit (10MB).');
-    } else if (error.response.status === 503) {
+    }
+    if (error.response.status === 413) {
+      throw new Error('File size exceeds maximum limit (700MB).');
+    }
+    if (error.response.status === 503) {
       throw new Error('Service is currently unavailable. Please try again later.');
     }
     throw new Error(error.response.data?.error || error.response.data?.detail || 'An error occurred');
@@ -37,15 +48,57 @@ function handleResponseError(error: AxiosError<{ error?: string; detail?: string
 api.interceptors.response.use((r: AxiosResponse) => r, handleResponseError);
 workerApi.interceptors.response.use((r: AxiosResponse) => r, handleResponseError);
 
-export const uploadCSV = async (file: File, modelType: string = 'random_forest'): Promise<UploadResponse> => {
+export const uploadCSV = async (
+  file: File,
+  taskType: string,
+  modelType: string,
+  rowsToPredict: '5000' | '10000' | '100000' | 'all' = 'all'
+): Promise<UploadResponse> => {
   const formData = new FormData();
   formData.append('file', file);
+  formData.append('task_type', taskType);
   formData.append('model_type', modelType);
+  formData.append('rows_to_predict', rowsToPredict);
   
   const response = await api.post('/api/upload', formData, {
+    timeout: UPLOAD_REQUEST_TIMEOUT_MS,
     headers: { 'Content-Type': 'multipart/form-data' },
   });
   
+  return response.data;
+};
+
+export interface UploadJobStatusResponse {
+  job_id: string;
+  status: 'queued' | 'processing' | 'completed' | 'failed';
+  filename?: string;
+  task_type?: string;
+  model_type?: string;
+  rows_to_predict_requested?: '5000' | '10000' | '100000' | 'all';
+  progress?: {
+    rows_total?: number | null;
+    rows_available?: number | null;
+    rows_processed?: number;
+    batches_total?: number | null;
+    batches_processed?: number;
+  };
+  error?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  completed_at?: string;
+}
+
+export const getUploadJobStatus = async (jobId: string): Promise<UploadJobStatusResponse> => {
+  const response = await api.get(`/api/upload/jobs/${jobId}`, {
+    timeout: UPLOAD_JOB_STATUS_TIMEOUT_MS,
+  });
+  return response.data;
+};
+
+export const getUploadJobResult = async (jobId: string): Promise<UploadResponse> => {
+  const response = await api.get(`/api/upload/jobs/${jobId}/result`, {
+    timeout: UPLOAD_JOB_RESULT_TIMEOUT_MS,
+  });
   return response.data;
 };
 

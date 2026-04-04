@@ -131,6 +131,15 @@ def clean_text(text: str) -> str:
     return re.sub(r"\s+", " ", text)
 
 
+def clean_text_notebook_style(text: str) -> str:
+    """Notebook-style text cleaning used by CSV URL DistilBERT preprocessing."""
+    text = str(text).lower()
+    text = re.sub(r"http\S+", "", text)
+    text = re.sub(r"[^a-zA-Z\s]", " ", text)
+    text = re.sub(r"\s+", " ", text)
+    return text.strip()
+
+
 def calculate_url_similarity_index(src: str, tar: str) -> float:
     """
     Calculate URLSimilarityIndex (USI) using PhiUSIIL-style formula.
@@ -175,6 +184,7 @@ class PredictionService:
     _DISTILBERT_USI_LENGTH_WINDOW = 5
     _DISTILBERT_USI_CANDIDATE_LIMIT = 6000
     _DISTILBERT_MAX_LENGTH = 128
+    _DISTILBERT_BATCH_SIZE = 128
     
     def __new__(cls):
         if cls._instance is None:
@@ -188,7 +198,7 @@ class PredictionService:
         self._initialized = True
         self.registry = get_model_registry()
         self._fallback_models: Dict[str, Any] = {}
-        self._distilbert_assets_dir = self.registry.models_dir / "all_tasks_DistilBERT"
+        self._distilbert_assets_dir = self.registry.models_dir / "distilBERT_assets"
         self._distilbert_model_dir = self._distilbert_assets_dir / "llm-all_model"
         self._url_char_prob_model: Dict[str, float] = {}
         self._distilbert_tokenizer = None
@@ -205,7 +215,7 @@ class PredictionService:
     def _load_url_char_probabilities(self):
         """Load URL character probability model used for URLCharProb feature."""
         try:
-            prob_file = self._distilbert_assets_dir / "url_char_probabilities.json"
+            prob_file = self._distilbert_assets_dir / "url_char_probabilities_2026.json"
             if not prob_file.exists():
                 logger.warning(f"URL char probabilities file not found: {prob_file}. URLCharProb will be 0.")
                 return
@@ -226,7 +236,7 @@ class PredictionService:
     def _load_domain_indexes(self):
         """Load pre-built domain indexes from pickle file."""
         try:
-            domain_indexes_file = self._distilbert_assets_dir / "domain_indexes.pkl"
+            domain_indexes_file = self._distilbert_assets_dir / "domain_indexes_2026.pkl"
             if domain_indexes_file.exists():
                 with open(domain_indexes_file, 'rb') as f:
                     self._domain_index_by_first_len, self._domain_index_by_len = pickle.load(f)
@@ -540,10 +550,10 @@ class PredictionService:
         url_text_clean = clean_text(url)
         return (
             url_text_clean
-            + " URLSimilarityIndex= " + f"{url_similarity_index:.6f}"
-            + " IsHTTPS= " + str(int(https_flag))
-            + " URLCharProb= " + f"{url_char_prob:.6f}"
-            + " CharContinuationRate= " + f"{continuation_rate:.6f}"
+            + " URLSimilarityIndex=" + f"{url_similarity_index:.6f}"
+            + " IsHTTPS=" + str(int(https_flag))
+            + " URLCharProb=" + f"{url_char_prob:.6f}"
+            + " CharContinuationRate=" + f"{continuation_rate:.6f}"
         )
     
     def _predict_url_distilbert(self, url: str) -> Dict[str, Any]:
@@ -631,6 +641,110 @@ class PredictionService:
         except Exception as e:
             logger.error(f"DistilBERT prediction failed: {e}")
             raise RuntimeError(f"DistilBERT model inference failed: {str(e)}")
+
+    def predict_url_csv_distilbert(
+        self,
+        df: pd.DataFrame,
+        url_column: str = "URL",
+        batch_size: int = _DISTILBERT_BATCH_SIZE,
+    ) -> Dict[str, Any]:
+        """Run batched DistilBERT inference for URL CSV data with engineered features."""
+        if not TRANSFORMERS_AVAILABLE:
+            raise RuntimeError("DistilBERT model requires transformers library. Please install it.")
+
+        required_columns = [
+            url_column,
+            "URLSimilarityIndex",
+            "IsHTTPS",
+            "URLCharProb",
+            "CharContinuationRate",
+        ]
+        missing_columns = [col for col in required_columns if col not in df.columns]
+        if missing_columns:
+            raise ValueError(
+                "Missing required columns for DistilBERT URL CSV: "
+                + ", ".join(missing_columns)
+            )
+
+        if self._distilbert_tokenizer is None or self._distilbert_model is None or self._distilbert_device is None:
+            self._load_distilbert_assets()
+
+        if self._distilbert_tokenizer is None or self._distilbert_model is None or self._distilbert_device is None:
+            raise RuntimeError(f"DistilBERT assets are not available in {self._distilbert_model_dir}")
+
+        df_work = df.copy()
+        df_work[url_column] = df_work[url_column].astype(str).fillna("")
+
+        for col in ["URLSimilarityIndex", "IsHTTPS", "URLCharProb", "CharContinuationRate"]:
+            df_work[col] = pd.to_numeric(df_work[col], errors="coerce")
+
+        if df_work[["URLSimilarityIndex", "IsHTTPS", "URLCharProb", "CharContinuationRate"]].isnull().any().any():
+            raise ValueError(
+                "Feature columns contain non-numeric or missing values: "
+                "URLSimilarityIndex, IsHTTPS, URLCharProb, CharContinuationRate"
+            )
+
+        # Match notebook URL preprocessing: clean URL text, then append feature tokens as raw strings.
+        url_text = df_work[url_column].apply(clean_text_notebook_style)
+        texts = (
+            url_text
+            + " URLSimilarityIndex=" + df_work["URLSimilarityIndex"].astype(str)
+            + " IsHTTPS=" + df_work["IsHTTPS"].astype(str)
+            + " URLCharProb=" + df_work["URLCharProb"].astype(str)
+            + " CharContinuationRate=" + df_work["CharContinuationRate"].astype(str)
+        ).tolist()
+
+        predictions: list[int] = []
+        labels: list[str] = []
+        confidence_scores: list[float] = []
+        prob_fraud_scores: list[float] = []
+        prob_legitimate_scores: list[float] = []
+
+        with torch.no_grad():
+            for start_idx in range(0, len(texts), batch_size):
+                batch_texts = texts[start_idx:start_idx + batch_size]
+                inputs = self._distilbert_tokenizer(
+                    batch_texts,
+                    padding=True,
+                    truncation=True,
+                    max_length=self._DISTILBERT_MAX_LENGTH,
+                    return_tensors="pt",
+                )
+                inputs = {key: val.to(self._distilbert_device) for key, val in inputs.items()}
+                outputs = self._distilbert_model(**inputs)
+                logits = outputs.logits
+                probs = torch.softmax(logits, dim=-1)
+
+                batch_argmax = torch.argmax(logits, dim=-1).detach().cpu().numpy()
+                batch_predictions = (1 - batch_argmax).astype(int)
+
+                probs_np = probs.detach().cpu().numpy()
+                batch_prob_legitimate = 1 - probs_np[:, 0]
+                batch_prob_fraud = 1 - probs_np[:, 1]
+
+                for idx, prediction in enumerate(batch_predictions):
+                    prediction_int = int(prediction)
+                    prob_legitimate = float(batch_prob_legitimate[idx])
+                    prob_fraud = float(batch_prob_fraud[idx])
+                    confidence = prob_fraud if prediction_int == 1 else prob_legitimate
+
+                    predictions.append(prediction_int)
+                    labels.append("Fraud" if prediction_int == 1 else "Legitimate")
+                    confidence_scores.append(round(confidence, 6))
+                    prob_fraud_scores.append(round(prob_fraud, 6))
+                    prob_legitimate_scores.append(round(prob_legitimate, 6))
+
+        uncertain_flags = [bool(max(fraud, legit) < 0.6) for fraud, legit in zip(prob_fraud_scores, prob_legitimate_scores)]
+
+        return {
+            "predictions": predictions,
+            "labels": labels,
+            "confidence_scores": confidence_scores,
+            "prob_fraud_scores": prob_fraud_scores,
+            "prob_legitimate_scores": prob_legitimate_scores,
+            "uncertain_flags": uncertain_flags,
+            "model_used": "distilbert",
+        }
     
     def _predict_url_tree_models(self, url: str, preferred_model: str = "xgboost") -> Dict[str, Any]:
         """Predict URL using tree-based models (XGBoost or Random Forest)."""

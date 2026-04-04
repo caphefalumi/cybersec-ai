@@ -1,134 +1,648 @@
 import logging
-import time
-import uuid
 import os
-import httpx
-from fastapi import Request
+import tempfile
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from threading import Lock
+from typing import Any
+
+from fastapi import BackgroundTasks, Request
 from fastapi.responses import JSONResponse
 
 logger = logging.getLogger(__name__)
 
-WORKER_URL = os.environ.get("WORKER_URL", "https://cybersec-history-worker.dangduytoan13l.workers.dev")
+ALLOWED_MODELS_BY_TASK = {
+    "credit_card": {"knn", "xgboost"},
+    "phishing_url": {"random_forest", "xgboost", "distilbert"},
+    "phishing_email": {"random_forest", "tfidf", "distilbert"},
+    "phishing_sms": {"electra_small_discriminator", "tinybert", "distilbert"},
+}
+
+URL_LABEL_CANDIDATES = ["label", "Label", "CLASS_LABEL", "Class", "Result", "is_phishing", "Actual"]
+MAX_UPLOAD_SIZE_BYTES = 700 * 1024 * 1024
+MAX_DISTILBERT_URL_ROWS = 300000
+MAX_RESPONSE_TABLE_ROWS = 10000
+CSV_CHUNK_SIZE = 10000
+ROWS_TO_PREDICT_OPTIONS: dict[str, int | None] = {
+    "5000": 5000,
+    "10000": 10000,
+    "100000": 100000,
+    "all": None,
+}
+
+UPLOAD_JOBS: dict[str, dict[str, Any]] = {}
+UPLOAD_JOBS_LOCK = Lock()
 
 
-async def save_to_worker(input_type: str, model_used: str, result_summary: dict, metadata: dict = None):
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _detect_label_column(df_columns: list[str]) -> str | None:
+    for candidate in URL_LABEL_CANDIDATES:
+        if candidate in df_columns:
+            return candidate
+    return None
+
+
+def _normalize_actual_label(value) -> int | None:
+    if value is None:
+        return None
+
+    text = str(value).strip().lower()
+    if text in {"", "nan", "none", "null"}:
+        return None
+
+    legitimate_values = {"1", "legitimate", "safe", "benign", "false"}
+    fraud_values = {"0", "phishing", "fraud", "malicious", "true"}
+
+    if text in legitimate_values:
+        return 0
+    if text in fraud_values:
+        return 1
+    return None
+
+
+def _count_csv_rows(file_path: Path) -> int:
+    line_count = 0
+    with open(file_path, "rb") as file_handle:
+        for chunk in iter(lambda: file_handle.read(1024 * 1024), b""):
+            line_count += chunk.count(b"\n")
+
+    # Subtract header line when present
+    return max(line_count - 1, 0)
+
+
+def _parse_rows_to_predict(value: str | None) -> tuple[str, int | None]:
+    normalized = (value or "all").strip().lower()
+    if normalized not in ROWS_TO_PREDICT_OPTIONS:
+        raise ValueError(
+            "Invalid rows_to_predict. Allowed values are: "
+            + ", ".join(ROWS_TO_PREDICT_OPTIONS.keys())
+        )
+    return normalized, ROWS_TO_PREDICT_OPTIONS[normalized]
+
+
+def _estimate_upload_size_bytes(upload_file) -> int | None:
+    known_size = getattr(upload_file, "size", None)
+    if isinstance(known_size, int):
+        return known_size
+
+    file_obj = getattr(upload_file, "file", None)
+    if file_obj is None:
+        return None
+
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            await client.post(
-                f"{WORKER_URL}/api/predictions",
-                json={
-                    "id": str(uuid.uuid4()),
-                    "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    "input_type": input_type,
-                    "model_used": model_used,
-                    "result_summary": result_summary,
-                    "metadata": metadata,
-                }
+        original_pos = file_obj.tell()
+        file_obj.seek(0, os.SEEK_END)
+        size = file_obj.tell()
+        file_obj.seek(original_pos)
+        return int(size)
+    except Exception:
+        return None
+
+
+def _write_upload_to_temp_file(upload_file, job_id: str) -> Path:
+    temp_dir = Path(tempfile.gettempdir()) / "cybersec_upload_jobs"
+    temp_dir.mkdir(parents=True, exist_ok=True)
+
+    extension = Path(upload_file.filename or "upload.csv").suffix or ".csv"
+    temp_file_path = temp_dir / f"{job_id}{extension}"
+
+    with open(temp_file_path, "wb") as temp_file:
+        upload_file.file.seek(0)
+        for chunk in iter(lambda: upload_file.file.read(8 * 1024 * 1024), b""):
+            temp_file.write(chunk)
+
+    return temp_file_path
+
+
+def _create_job(
+    job_id: str,
+    filename: str,
+    task_type: str,
+    model_type: str,
+    file_size_bytes: int | None,
+    rows_to_predict_requested: str,
+    rows_to_predict_limit: int | None,
+) -> None:
+    with UPLOAD_JOBS_LOCK:
+        UPLOAD_JOBS[job_id] = {
+            "job_id": job_id,
+            "status": "queued",
+            "filename": filename,
+            "task_type": task_type,
+            "model_type": model_type,
+            "file_size_bytes": file_size_bytes,
+            "rows_to_predict_requested": rows_to_predict_requested,
+            "rows_to_predict_limit": rows_to_predict_limit,
+            "created_at": _utc_now_iso(),
+            "updated_at": _utc_now_iso(),
+            "progress": {
+                "rows_total": None,
+                "rows_available": None,
+                "rows_processed": 0,
+                "batches_total": None,
+                "batches_processed": 0,
+            },
+            "error": None,
+            "result": None,
+        }
+
+
+def _update_job(job_id: str, **kwargs) -> None:
+    with UPLOAD_JOBS_LOCK:
+        if job_id not in UPLOAD_JOBS:
+            return
+        UPLOAD_JOBS[job_id].update(kwargs)
+        UPLOAD_JOBS[job_id]["updated_at"] = _utc_now_iso()
+
+
+def _get_job(job_id: str) -> dict[str, Any] | None:
+    with UPLOAD_JOBS_LOCK:
+        job = UPLOAD_JOBS.get(job_id)
+        if job is None:
+            return None
+        # Return a shallow copy to avoid accidental mutation
+        return dict(job)
+
+
+def _build_url_distilbert_async_result(
+    file_path: Path,
+    job_id: str,
+    filename: str,
+    task_type: str,
+    model_type: str,
+    rows_to_predict_requested: str,
+    rows_to_predict_limit: int | None,
+) -> dict[str, Any]:
+    import pandas as pd
+    from sklearn.metrics import roc_auc_score
+
+    from ..services.prediction import get_prediction_service
+
+    header_df = pd.read_csv(file_path, nrows=0)
+    column_names = header_df.columns.tolist()
+
+    required_columns = ["URL", "URLSimilarityIndex", "IsHTTPS", "URLCharProb", "CharContinuationRate"]
+    missing_columns = [col for col in required_columns if col not in column_names]
+    if missing_columns:
+        raise ValueError(
+            "CSV schema mismatch for phishing_url + distilbert. Missing required columns: "
+            + ", ".join(missing_columns)
+        )
+
+    label_column = _detect_label_column(column_names)
+    if not label_column:
+        raise ValueError(
+            "Missing label column. Expected one of: " + ", ".join(URL_LABEL_CANDIDATES)
+        )
+
+    rows_available = _count_csv_rows(file_path)
+    rows_total = min(rows_available, rows_to_predict_limit) if rows_to_predict_limit is not None else rows_available
+
+    if rows_total > MAX_DISTILBERT_URL_ROWS:
+        raise ValueError(
+            "Dataset too large for synchronous background DistilBERT URL CSV inference. "
+            f"Maximum supported rows per request is {MAX_DISTILBERT_URL_ROWS}, received {rows_total}."
+        )
+
+    batches_total = (rows_total + CSV_CHUNK_SIZE - 1) // CSV_CHUNK_SIZE if rows_total > 0 else 0
+    _update_job(
+        job_id,
+        progress={
+            "rows_total": rows_total,
+            "rows_available": rows_available,
+            "rows_processed": 0,
+            "batches_total": batches_total,
+            "batches_processed": 0,
+        },
+    )
+
+    service = get_prediction_service()
+
+    tn = fp = fn = tp = 0
+    predicted_legitimate_count = 0
+    predicted_fraud_count = 0
+    correct_count = 0
+    total_count = 0
+    auc_targets: list[int] = []
+    auc_scores: list[float] = []
+    captured_rows: list[dict[str, Any]] = []
+
+    selected_columns = required_columns + [label_column]
+    row_offset = 0
+    for batch_index, chunk in enumerate(pd.read_csv(file_path, usecols=selected_columns, chunksize=CSV_CHUNK_SIZE), start=1):
+        remaining_rows = rows_total - total_count
+        if remaining_rows <= 0:
+            break
+
+        if len(chunk) > remaining_rows:
+            chunk = chunk.iloc[:remaining_rows].copy()
+
+        inference_result = service.predict_url_csv_distilbert(chunk, url_column="URL")
+
+        predicted_binary = [int(value) for value in inference_result["predictions"]]
+        prob_fraud_scores = [float(value) for value in inference_result["prob_fraud_scores"]]
+        confidence_scores = [float(value) for value in inference_result["confidence_scores"]]
+
+        actual_binary = []
+        invalid_rows = []
+        for idx, raw_value in enumerate(chunk[label_column].tolist()):
+            normalized = _normalize_actual_label(raw_value)
+            if normalized is None:
+                invalid_rows.append(row_offset + idx)
+            else:
+                actual_binary.append(int(normalized))
+
+        if invalid_rows:
+            sample = invalid_rows[:5]
+            raise ValueError(
+                "Unable to normalize actual label values to binary classes for metric computation. "
+                f"Invalid row indices sample: {sample}"
             )
-    except Exception as e:
-        logger.warning(f"Failed to save to worker (non-fatal): {e}")
+
+        auc_targets.extend(actual_binary)
+        auc_scores.extend(prob_fraud_scores)
+
+        for idx, prediction in enumerate(predicted_binary):
+            actual = actual_binary[idx]
+            is_correct = prediction == actual
+            if is_correct:
+                correct_count += 1
+
+            if actual == 0 and prediction == 0:
+                tn += 1
+            elif actual == 0 and prediction == 1:
+                fp += 1
+            elif actual == 1 and prediction == 0:
+                fn += 1
+            else:
+                tp += 1
+
+            if prediction == 0:
+                predicted_legitimate_count += 1
+            else:
+                predicted_fraud_count += 1
+
+            if len(captured_rows) < MAX_RESPONSE_TABLE_ROWS:
+                captured_rows.append(
+                    {
+                        "URL": str(chunk.iloc[idx]["URL"]),
+                        "Predict": "Fraud" if prediction == 1 else "Legitimate",
+                        "Actual": "Fraud" if actual == 1 else "Legitimate",
+                        "is_correct": is_correct,
+                        "confidence_score": round(confidence_scores[idx], 6),
+                    }
+                )
+
+        batch_rows = len(predicted_binary)
+        total_count += batch_rows
+        row_offset += batch_rows
+
+        _update_job(
+            job_id,
+            progress={
+                "rows_total": rows_total,
+                "rows_available": rows_available,
+                "rows_processed": total_count,
+                "batches_total": batches_total,
+                "batches_processed": batch_index,
+            },
+        )
+
+    total_for_metrics = tn + fp + fn + tp
+    accuracy = (tn + tp) / total_for_metrics if total_for_metrics > 0 else 0.0
+    precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    f1_score = (2 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
+
+    auc_score = None
+    if len(set(auc_targets)) == 2:
+        try:
+            auc_score = round(float(roc_auc_score(auc_targets, auc_scores)), 6)
+        except Exception:
+            auc_score = None
+
+    return {
+        "status": "success",
+        "mode": "task_specific_prediction",
+        "filename": filename,
+        "task_type": task_type,
+        "model_type": model_type,
+        "rows_to_predict_requested": rows_to_predict_requested,
+        "rows_predicted": total_count,
+        "rows_available": rows_available,
+        "data_shape": {
+            "rows": total_count,
+            "columns": len(column_names),
+        },
+        "column_names": column_names,
+        "prediction_frame": captured_rows,
+        "prediction_frame_total_rows": total_count,
+        "prediction_frame_truncated": total_count > len(captured_rows),
+        "metrics": {
+            "accuracy": round(float(accuracy), 6),
+            "precision": round(float(precision), 6),
+            "recall": round(float(recall), 6),
+            "f1_score": round(float(f1_score), 6),
+            "auc_score": auc_score,
+        },
+        "confusion_matrix": {
+            "labels": ["Legitimate", "Fraud"],
+            "matrix": [[tn, fp], [fn, tp]],
+            "tn": tn,
+            "fp": fp,
+            "fn": fn,
+            "tp": tp,
+        },
+        "filter_counts": {
+            "all": total_count,
+            "correct": correct_count,
+            "incorrect": total_count - correct_count,
+        },
+        "bar_chart": {
+            "labels": ["Legitimate", "Fraud"],
+            "values": [predicted_legitimate_count, predicted_fraud_count],
+        },
+    }
 
 
-async def upload_csv(request: Request) -> JSONResponse:
+def _build_mock_async_result(
+    file_path: Path,
+    filename: str,
+    task_type: str,
+    model_type: str,
+    rows_to_predict_requested: str,
+    rows_to_predict_limit: int | None,
+) -> dict[str, Any]:
+    import pandas as pd
+
+    header_df = pd.read_csv(file_path, nrows=0)
+    column_names = header_df.columns.tolist()
+    rows_available = _count_csv_rows(file_path)
+    rows_total = min(rows_available, rows_to_predict_limit) if rows_to_predict_limit is not None else rows_available
+
+    return {
+        "status": "success",
+        "mode": "mock_upload",
+        "message": (
+            "CSV queued and processed in async mock mode. "
+            "Task-specific async prediction is implemented for task_type='phishing_url' and model_type='distilbert'."
+        ),
+        "filename": filename,
+        "task_type": task_type,
+        "model_type": model_type,
+        "rows_to_predict_requested": rows_to_predict_requested,
+        "rows_predicted": rows_total,
+        "rows_available": rows_available,
+        "data_shape": {
+            "rows": rows_total,
+            "columns": len(column_names),
+        },
+        "column_names": column_names,
+    }
+
+
+def _process_upload_job(
+    job_id: str,
+    file_path_str: str,
+    filename: str,
+    task_type: str,
+    model_type: str,
+    rows_to_predict_requested: str,
+    rows_to_predict_limit: int | None,
+) -> None:
+    file_path = Path(file_path_str)
+    _update_job(job_id, status="processing", started_at=_utc_now_iso())
+
+    try:
+        if task_type == "phishing_url" and model_type == "distilbert":
+            result_payload = _build_url_distilbert_async_result(
+                file_path=file_path,
+                job_id=job_id,
+                filename=filename,
+                task_type=task_type,
+                model_type=model_type,
+                rows_to_predict_requested=rows_to_predict_requested,
+                rows_to_predict_limit=rows_to_predict_limit,
+            )
+        else:
+            result_payload = _build_mock_async_result(
+                file_path=file_path,
+                filename=filename,
+                task_type=task_type,
+                model_type=model_type,
+                rows_to_predict_requested=rows_to_predict_requested,
+                rows_to_predict_limit=rows_to_predict_limit,
+            )
+
+        _update_job(job_id, status="completed", result=result_payload, completed_at=_utc_now_iso())
+        logger.info(
+            "Async upload job completed | job_id=%s | task_type=%s | model_type=%s",
+            job_id,
+            task_type,
+            model_type,
+        )
+    except Exception as exc:
+        logger.exception("Async upload job failed | job_id=%s", job_id)
+        _update_job(job_id, status="failed", error=str(exc), completed_at=_utc_now_iso())
+    finally:
+        try:
+            if file_path.exists():
+                file_path.unlink()
+        except Exception:
+            logger.warning("Failed to clean temp upload file for job %s", job_id)
+
+
+async def upload_csv(request: Request, background_tasks: BackgroundTasks) -> JSONResponse:
     try:
         content_type = request.headers.get("content-type", "")
-        
         if "multipart/form-data" not in content_type.lower():
             return JSONResponse(
                 status_code=400,
-                content={"error": "Content-Type must be multipart/form-data"}
+                content={"error": "Content-Type must be multipart/form-data"},
             )
-        
+
         try:
             form = await request.form()
             file = form.get("file")
-            model_type = form.get("model_type", "random_forest")
+            task_type = str(form.get("task_type", "")).strip()
+            model_type = str(form.get("model_type", "")).strip()
+            rows_to_predict_raw = str(form.get("rows_to_predict", "all")).strip().lower()
         except Exception:
-            return JSONResponse(
-                status_code=400,
-                content={"error": "Invalid form data"}
-            )
-        
+            return JSONResponse(status_code=400, content={"error": "Invalid form data"})
+
         if not file:
             return JSONResponse(status_code=400, content={"error": "Missing file"})
-        
-        if model_type not in ["random_forest", "xgboost"]:
+
+        if not str(file.filename or "").lower().endswith(".csv"):
+            return JSONResponse(status_code=422, content={"error": "File must be a CSV"})
+
+        if not task_type:
+            return JSONResponse(status_code=422, content={"error": "Missing task_type"})
+
+        allowed_models = ALLOWED_MODELS_BY_TASK.get(task_type)
+        if not allowed_models:
             return JSONResponse(
                 status_code=422,
-                content={"error": "model_type must be 'random_forest' or 'xgboost'" }
+                content={
+                    "error": "Invalid task_type",
+                    "allowed_task_types": sorted(list(ALLOWED_MODELS_BY_TASK.keys())),
+                },
             )
-        
+
+        if not model_type:
+            return JSONResponse(status_code=422, content={"error": "Missing model_type"})
+
+        if model_type not in allowed_models:
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "error": "Invalid model_type for selected task_type",
+                    "task_type": task_type,
+                    "allowed_model_types": sorted(list(allowed_models)),
+                },
+            )
+
         try:
-            from ..services.prediction import get_prediction_service
-            import pandas as pd
-            import io
-            
-            contents = await file.read()
-            df = pd.read_csv(io.BytesIO(contents))
-            logger.info(f"Parsed {file.filename} file successfully")
-            logger.info(f"CSV columns: {df.columns.tolist()}")
-            logger.info(f"CSV shape: {df.shape}")
-        except ImportError:
-            logger.warning("pandas not available, returning fallback response")
-            return JSONResponse(content={
-                "status": "success",
+            rows_to_predict_requested, rows_to_predict_limit = _parse_rows_to_predict(rows_to_predict_raw)
+        except ValueError as exc:
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "error": str(exc),
+                    "allowed_rows_to_predict": list(ROWS_TO_PREDICT_OPTIONS.keys()),
+                },
+            )
+
+        if model_type != "distilbert":
+            rows_to_predict_requested = "all"
+            rows_to_predict_limit = None
+
+        upload_size_bytes = _estimate_upload_size_bytes(file)
+        if upload_size_bytes is not None and upload_size_bytes > MAX_UPLOAD_SIZE_BYTES:
+            return JSONResponse(
+                status_code=413,
+                content={
+                    "error": "File size exceeds 700MB upload limit",
+                    "max_size_mb": 700,
+                },
+            )
+
+        job_id = str(uuid.uuid4())
+        temp_file_path = _write_upload_to_temp_file(file, job_id)
+
+        if upload_size_bytes is None:
+            upload_size_bytes = temp_file_path.stat().st_size
+
+        if upload_size_bytes > MAX_UPLOAD_SIZE_BYTES:
+            try:
+                temp_file_path.unlink(missing_ok=True)
+            except Exception:
+                pass
+            return JSONResponse(
+                status_code=413,
+                content={
+                    "error": "File size exceeds 700MB upload limit",
+                    "max_size_mb": 700,
+                },
+            )
+
+        _create_job(
+            job_id=job_id,
+            filename=str(file.filename),
+            task_type=task_type,
+            model_type=model_type,
+            file_size_bytes=upload_size_bytes,
+            rows_to_predict_requested=rows_to_predict_requested,
+            rows_to_predict_limit=rows_to_predict_limit,
+        )
+
+        background_tasks.add_task(
+            _process_upload_job,
+            job_id,
+            str(temp_file_path),
+            str(file.filename),
+            task_type,
+            model_type,
+            rows_to_predict_requested,
+            rows_to_predict_limit,
+        )
+
+        logger.info(
+            "Async upload job queued | job_id=%s | filename=%s | task_type=%s | model_type=%s",
+            job_id,
+            file.filename,
+            task_type,
+            model_type,
+        )
+
+        return JSONResponse(
+            status_code=202,
+            content={
+                "status": "queued",
+                "job_id": job_id,
                 "filename": file.filename,
+                "task_type": task_type,
                 "model_type": model_type,
-                "predictions": [],
-                "labels": [],
-                "confidence_scores": [],
-                "uncertain_flags": [],
-                "summary_statistics": {"total": 0, "fraud": 0, "safe": 0},
-                "top_risk_items": [],
-                "note": "ML models not loaded - deployment may need model files",
-            })
-        except Exception as e:
-            return JSONResponse(
-                status_code=400,
-                content={"error": f"Failed to parse CSV: {str(e)}"}
-            )
-        
-        if df.empty:
-            return JSONResponse(status_code=400, content={"error": "CSV file is empty"})
-        
-        try:
-            service = get_prediction_service()
-            results = service.predict_csv(df, model_type=model_type)
-        except Exception as e:
-            logger.error(f"Prediction failed: {e}")
-            return JSONResponse(
-                status_code=500,
-                content={"error": f"Prediction failed: {str(e)}"}
-            )
-        
-        summary = results.get("summary_statistics", {})
-        result_summary = {
-            "filename": file.filename,
-            "total": summary.get("total", 0),
-            "fraud": summary.get("fraud", 0),
-            "safe": summary.get("safe", 0),
+                "rows_to_predict_requested": rows_to_predict_requested,
+                "file_size_bytes": upload_size_bytes,
+                "status_url": f"/api/upload/jobs/{job_id}",
+                "result_url": f"/api/upload/jobs/{job_id}/result",
+            },
+        )
+    except Exception as exc:
+        logger.exception("Upload queueing failed")
+        return JSONResponse(status_code=500, content={"error": str(exc)})
+
+
+async def get_upload_job_status(job_id: str) -> JSONResponse:
+    job = _get_job(job_id)
+    if not job:
+        return JSONResponse(status_code=404, content={"error": "Upload job not found"})
+
+    return JSONResponse(
+        content={
+            "job_id": job["job_id"],
+            "status": job["status"],
+            "filename": job.get("filename"),
+            "task_type": job.get("task_type"),
+            "model_type": job.get("model_type"),
+            "rows_to_predict_requested": job.get("rows_to_predict_requested"),
+            "progress": job.get("progress"),
+            "error": job.get("error"),
+            "created_at": job.get("created_at"),
+            "updated_at": job.get("updated_at"),
+            "completed_at": job.get("completed_at"),
         }
-        metadata = {
-            "predictions": results.get("predictions", []),
-            "labels": results.get("labels", []),
-            "confidence_scores": results.get("confidence_scores", []),
-            "uncertain_flags": results.get("uncertain_flags", []),
-            "top_risk_items": results.get("top_risk_items", []),
-        }
-        
-        await save_to_worker("csv", model_type, result_summary, metadata)
-        
-        return JSONResponse(content={
-            "status": "success",
-            "filename": file.filename,
-            "model_type": model_type,
-            "predictions": results["predictions"],
-            "labels": results["labels"],
-            "confidence_scores": results["confidence_scores"],
-            "uncertain_flags": results["uncertain_flags"],
-            "summary_statistics": results["summary_statistics"],
-            "top_risk_items": results["top_risk_items"],
-        })
-    except Exception as e:
-        logger.error(f"Upload error: {e}")
-        return JSONResponse(status_code=500, content={"error": str(e)})
+    )
+
+
+async def get_upload_job_result(job_id: str) -> JSONResponse:
+    job = _get_job(job_id)
+    if not job:
+        return JSONResponse(status_code=404, content={"error": "Upload job not found"})
+
+    if job.get("status") == "failed":
+        return JSONResponse(
+            status_code=422,
+            content={
+                "job_id": job_id,
+                "status": "failed",
+                "error": job.get("error"),
+            },
+        )
+
+    if job.get("status") != "completed":
+        return JSONResponse(
+            status_code=409,
+            content={
+                "job_id": job_id,
+                "status": job.get("status"),
+                "message": "Job result is not ready yet. Poll status endpoint until completed.",
+            },
+        )
+
+    return JSONResponse(content=job.get("result", {}))

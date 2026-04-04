@@ -37,7 +37,7 @@ class TextInput(BaseModel):
         return v
 
 
-def validate_csv_file_size(file, max_size_mb: int = 10) -> None:
+def validate_csv_file_size(file, max_size_mb: int = 700) -> None:
     file.file.seek(0, 2)
     size = file.file.tell()
     file.file.seek(0)
