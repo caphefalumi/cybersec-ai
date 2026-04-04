@@ -39,6 +39,7 @@ function URLPage() {
                 is_uncertain?: boolean;
                 risk_level?: string;
                 risk_indicators?: Record<string, unknown>;
+                top_similar_urls?: Array<{ similar_url: string; URLSimilarityIndex: number }>;
                 suspicious_keywords?: string[];
                 summary_statistics?: Record<string, unknown>;
               }}

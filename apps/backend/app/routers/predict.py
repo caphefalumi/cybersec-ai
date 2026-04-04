@@ -58,6 +58,7 @@ async def predict_url(input_data: URLInput) -> JSONResponse:
     prob_fraud = results.get("prob_fraud", phishing_prob)
     prob_legitimate = results.get("prob_legitimate", 1 - prob_fraud if prob_fraud is not None else None)
     features = results.get("features", results.get("original_data", {}).get("features", {}))
+    top_similar_urls = results.get("top_similar_urls", features.get("top_similar_urls", []) if isinstance(features, dict) else [])
     model_used = results.get("model_used", input_data.model_type)
     
     risk_level = "low"
@@ -94,6 +95,7 @@ async def predict_url(input_data: URLInput) -> JSONResponse:
         "is_uncertain": uncertain,
         "risk_level": risk_level,
         "risk_indicators": features,
+        "top_similar_urls": top_similar_urls,
         "model_used": model_used,
         "elapsed_time": round(elapsed_time, 3),
         "features": features,

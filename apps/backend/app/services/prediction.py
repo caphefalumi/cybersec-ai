@@ -183,6 +183,7 @@ class PredictionService:
     _instance = None
     _DISTILBERT_USI_LENGTH_WINDOW = 5
     _DISTILBERT_USI_CANDIDATE_LIMIT = 6000
+    _DISTILBERT_TOP_SIMILAR_K = 5
     _DISTILBERT_MAX_LENGTH = 128
     _DISTILBERT_BATCH_SIZE = 128
     
@@ -276,56 +277,158 @@ class PredictionService:
             logger.info(f"Loaded DistilBERT assets from {self._distilbert_model_dir}")
         except Exception as e:
             logger.warning(f"Failed to load DistilBERT assets at startup: {e}")
+
+    def _leet_normalize(self, text: str) -> str:
+        mapping = str.maketrans({
+            "0": "o",
+            "1": "l",
+            "3": "e",
+            "4": "a",
+            "5": "s",
+            "7": "t",
+            "8": "b",
+        })
+        return text.translate(mapping)
+
+    def _strip_common_phish_prefixes(self, domain: str) -> str:
+        prefixes = [
+            "login-", "secure-", "verify-", "account-", "update-",
+            "auth-", "web-", "online-", "signin-", "my-",
+        ]
+        changed = True
+        result = domain
+        while changed:
+            changed = False
+            for prefix in prefixes:
+                if result.startswith(prefix):
+                    result = result[len(prefix):]
+                    changed = True
+        return result
+
+    def _clean_tld_swaps_for_domain(self, stripped: str) -> list[str]:
+        swaps: list[str] = []
+        if stripped.endswith(".com.vn"):
+            swaps.append(stripped[:-7] + ".vn")
+        elif stripped.endswith(".vn"):
+            swaps.append(stripped[:-3] + ".com.vn")
+        elif stripped.endswith(".com"):
+            swaps.append(stripped[:-4] + ".net")
+        elif stripped.endswith(".net"):
+            swaps.append(stripped[:-4] + ".com")
+        return swaps
+
+    def _generate_domain_variants(self, src_norm: str) -> set[str]:
+        variants: set[str] = {src_norm}
+        leet_variant = self._leet_normalize(src_norm)
+        variants.add(leet_variant)
+
+        stripped = self._strip_common_phish_prefixes(src_norm)
+        variants.add(stripped)
+        variants.add(self._leet_normalize(stripped))
+
+        for item in self._clean_tld_swaps_for_domain(stripped):
+            variants.add(item)
+            variants.add(self._leet_normalize(item))
+
+        return {variant for variant in variants if variant}
+
+    def _find_top_k_similar_domains(
+        self,
+        src_url: str,
+        top_k: int = _DISTILBERT_TOP_SIMILAR_K,
+        length_window: int = _DISTILBERT_USI_LENGTH_WINDOW,
+        candidate_limit: Optional[int] = _DISTILBERT_USI_CANDIDATE_LIMIT,
+        rescue_prefix_len: int = 6,
+        rescue_cap: int = 2000,
+    ) -> list[tuple[str, float]]:
+        """Notebook-aligned improved top-k domain retrieval for URL similarity search."""
+        if not self._domain_index_by_first_len and not self._domain_index_by_len:
+            return []
+
+        src_norm = preprocess_url_for_similarity(src_url)
+        if not src_norm:
+            return []
+
+        src_len = len(src_norm)
+        first_char = src_norm[0]
+
+        candidates: list[str] = []
+        for target_len in range(max(1, src_len - length_window), src_len + length_window + 1):
+            candidates.extend(self._domain_index_by_first_len.get((first_char, target_len), []))
+
+        if not candidates:
+            for target_len in range(max(1, src_len - length_window), src_len + length_window + 1):
+                candidates.extend(self._domain_index_by_len.get(target_len, []))
+
+        if not candidates:
+            return []
+
+        dedup_candidates = list(dict.fromkeys(candidates))
+        candidate_set = set(dedup_candidates)
+
+        if candidate_limit is not None and len(dedup_candidates) > candidate_limit:
+            scored_pool = dedup_candidates[:candidate_limit]
+        else:
+            scored_pool = list(dedup_candidates)
+
+        rescued: list[str] = []
+        if candidate_limit is not None and len(dedup_candidates) > candidate_limit and rescue_cap > 0:
+            tail = dedup_candidates[candidate_limit:]
+            prefix = src_norm[: min(max(1, rescue_prefix_len), len(src_norm))]
+            rescued = [domain for domain in tail if domain.startswith(prefix)]
+            if not rescued and len(prefix) > 3:
+                short_prefix = src_norm[:3]
+                rescued = [domain for domain in tail if domain.startswith(short_prefix)]
+            rescued = rescued[:rescue_cap]
+
+        variants = self._generate_domain_variants(src_norm)
+        variant_hits: list[str] = []
+        for variant in variants:
+            if variant in candidate_set:
+                variant_hits.append(variant)
+                continue
+
+            same_len_bucket = self._domain_index_by_len.get(len(variant), [])
+            if variant in same_len_bucket:
+                variant_hits.append(variant)
+
+        if rescued or variant_hits:
+            scored_pool = list(dict.fromkeys(scored_pool + rescued + variant_hits))
+
+        score_src_forms = [
+            src_norm,
+            self._leet_normalize(src_norm),
+            self._strip_common_phish_prefixes(src_norm),
+            self._leet_normalize(self._strip_common_phish_prefixes(src_norm)),
+        ]
+        score_src_forms = [item for item in dict.fromkeys(score_src_forms) if item]
+
+        variant_hit_set = set(variant_hits)
+        scored: list[tuple[str, float]] = []
+        for domain in scored_pool:
+            score = calculate_url_similarity_index(src_norm, domain)
+            if domain in variant_hit_set:
+                for src_form in score_src_forms:
+                    alt_score = calculate_url_similarity_index(src_form, domain)
+                    if alt_score > score:
+                        score = alt_score
+            scored.append((domain, score))
+
+        scored.sort(key=lambda item: item[1], reverse=True)
+        return scored[:top_k]
     
     def _find_best_url_similarity_index(self, src_url: str, length_window: int = 5, candidate_limit: int = 6000) -> float:
         """
         Compare source URL to top domains and return the highest USI found.
         Uses pre-built domain indexes for practical performance.
         """
-        # If domain indexes not loaded, return 0
-        if not self._domain_index_by_first_len and not self._domain_index_by_len:
-            return 0.0
-        
-        src_norm = preprocess_url_for_similarity(src_url)
-        if not src_norm:
-            return 0.0
-
-        src_len = len(src_norm)
-        first_char = src_norm[0] if src_norm else ""
-
-        # Find candidates by first character and length
-        candidates = []
-        for target_len in range(max(1, src_len - length_window), src_len + length_window + 1):
-            candidates.extend(self._domain_index_by_first_len.get((first_char, target_len), []))
-
-        # Fallback: try without first char constraint
-        if not candidates:
-            for target_len in range(max(1, src_len - length_window), src_len + length_window + 1):
-                candidates.extend(self._domain_index_by_len.get(target_len, []))
-
-        if not candidates:
-            return 0.0
-
-        if src_norm in candidates:
-            return 100.0
-
-        # Limit candidates for performance
-        if candidate_limit is not None and len(candidates) > candidate_limit:
-            candidates = candidates[:candidate_limit]
-
-        if len(candidates) > 1:
-            candidates = list(dict.fromkeys(candidates))
-
-        # Find best USI among candidates
-        best_usi = 0.0
-        for target_domain in candidates:
-            usi = calculate_url_similarity_index(src_norm, target_domain)
-            if usi > best_usi:
-                best_usi = usi
-                if best_usi == 100.0:
-                    break
-
-        return best_usi
+        top_matches = self._find_top_k_similar_domains(
+            src_url,
+            top_k=1,
+            length_window=length_window,
+            candidate_limit=candidate_limit,
+        )
+        return top_matches[0][1] if top_matches else 0.0
     
     def _get_fallback_model(self, model_type: ModelType) -> Any:
         if model_type in self._fallback_models:
@@ -526,18 +629,20 @@ class PredictionService:
             # Default behavior for xgboost and random_forest
             return self._predict_url_tree_models(url_normalized, model_type)
     
-    def _extract_distilbert_features(self, url: str) -> tuple[float, float, float, float]:
+    def _extract_distilbert_features(self, url: str) -> tuple[float, float, float, float, list[tuple[str, float]]]:
         """Extract the 4 features needed for DistilBERT: URLSimilarityIndex, IsHTTPS, URLCharProb, CharContinuationRate."""
-        url_similarity_index = self._find_best_url_similarity_index(
+        top_similar_domains = self._find_top_k_similar_domains(
             url,
+            top_k=self._DISTILBERT_TOP_SIMILAR_K,
             length_window=self._DISTILBERT_USI_LENGTH_WINDOW,
             candidate_limit=self._DISTILBERT_USI_CANDIDATE_LIMIT,
         )
+        url_similarity_index = top_similar_domains[0][1] if top_similar_domains else 0.0
         https_flag = float(1 if is_https(url) else 0)
         url_char_prob = calculate_url_char_prob(url, self._url_char_prob_model)
         char_continuation_rate = calculate_char_continuation_rate(url)
 
-        return url_similarity_index, https_flag, url_char_prob, char_continuation_rate
+        return url_similarity_index, https_flag, url_char_prob, char_continuation_rate, top_similar_domains
 
     def _build_distilbert_text_input(
         self,
@@ -571,7 +676,13 @@ class PredictionService:
                 raise RuntimeError(f"DistilBERT assets are not available in {self._distilbert_model_dir}")
 
             # Extract the 4 features for DistilBERT
-            url_similarity_index, https_flag, url_char_prob, char_continuation_rate = self._extract_distilbert_features(url)
+            (
+                url_similarity_index,
+                https_flag,
+                url_char_prob,
+                char_continuation_rate,
+                top_similar_domains,
+            ) = self._extract_distilbert_features(url)
             
             # Log the URL before using the model
             logger.info(f"DistilBERT URL input: {url}")
@@ -617,12 +728,22 @@ class PredictionService:
 
             label = "Fraud" if prediction == 1 else "Legitimate"
             uncertain = bool(max(prob_fraud, prob_legitimate) < 0.6)
+            preferred_scheme = "https" if int(https_flag) == 1 else "http"
+
+            top_similar_urls = [
+                {
+                    "similar_url": domain if str(domain).startswith(("http://", "https://")) else f"{preferred_scheme}://{domain}",
+                    "URLSimilarityIndex": round(score, 6),
+                }
+                for domain, score in top_similar_domains
+            ]
 
             features = {
                 "URLSimilarityIndex": round(url_similarity_index, 6),
                 "IsHTTPS": int(https_flag),
                 "URLCharProb": round(url_char_prob, 6),
                 "CharContinuationRate": round(char_continuation_rate, 6),
+                "top_similar_urls": top_similar_urls,
             }
             
             logger.info(f"DistilBERT prediction: {label} (confidence: {confidence:.6f})")
@@ -637,6 +758,7 @@ class PredictionService:
                 "uncertain_flags": [uncertain],
                 "model_used": "distilbert",
                 "features": features,
+                "top_similar_urls": top_similar_urls,
                 "original_data": {"features": features},
             }
         except Exception as e:

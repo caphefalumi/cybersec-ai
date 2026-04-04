@@ -3,11 +3,21 @@
 // =====================
 
 export interface PredictionResult {
+  status?: string;
+  prediction?: number;
+  label?: string;
+  confidence_score?: number;
+  url?: string;
+  prob_fraud?: number;
+  prob_legitimate?: number;
+  is_uncertain?: boolean;
   is_phishing: boolean;
   confidence: number;
   model_type: string;
   elapsed_time?: number;
   risk_level?: 'low' | 'medium' | 'high';
+  risk_indicators?: Record<string, unknown>;
+  top_similar_urls?: Array<{ similar_url: string; URLSimilarityIndex: number }>;
   analysis?: string;
   suspicious_keywords?: string[];
 }

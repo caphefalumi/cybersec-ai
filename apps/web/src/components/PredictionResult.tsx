@@ -15,6 +15,11 @@ interface SummaryStatistics {
   [key: string]: unknown;
 }
 
+interface SimilarURLMatch {
+  similar_url: string;
+  URLSimilarityIndex: number;
+}
+
 interface PredictionResultData {
   label: string;
   confidence_score: number;
@@ -24,8 +29,42 @@ interface PredictionResultData {
   is_uncertain?: boolean;
   risk_level?: string;
   risk_indicators?: RiskIndicators;
+  top_similar_urls?: SimilarURLMatch[];
   suspicious_keywords?: string[];
   summary_statistics?: SummaryStatistics;
+}
+
+function parseTopSimilarURLs(value: unknown, preferredScheme: 'http' | 'https'): SimilarURLMatch[] {
+  if (!Array.isArray(value)) return [];
+
+  const withScheme = (url: string): string => {
+    if (/^https?:\/\//i.test(url)) return url;
+    return `${preferredScheme}://${url}`;
+  };
+
+  return value
+    .map((item) => {
+      if (!item || typeof item !== 'object') return null;
+      const row = item as Record<string, unknown>;
+      const similarUrl = row.similar_url;
+      const usi = row.URLSimilarityIndex;
+
+      if (typeof similarUrl !== 'string') return null;
+      if (typeof usi !== 'number' || !Number.isFinite(usi)) return null;
+
+      return {
+        similar_url: withScheme(similarUrl),
+        URLSimilarityIndex: usi,
+      };
+    })
+    .filter((item): item is SimilarURLMatch => item !== null);
+}
+
+function formatRiskNumber(value: number, decimals: number = 6): string {
+  return value.toLocaleString(undefined, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
 }
 
 interface PredictionResultProps {
@@ -90,6 +129,14 @@ function PredictionResult({ result, type }: PredictionResultProps) {
   const confidenceColor = confidence >= 80 ? 'bg-success' : confidence >= 50 ? 'bg-warning' : 'bg-danger';
   const hasElapsedTime = typeof result.elapsed_time === 'number' && Number.isFinite(result.elapsed_time);
   const hasModelUsed = Boolean(result.model_used);
+  const riskIndicatorsWithOptionalTop = result.risk_indicators as RiskIndicators & { top_similar_urls?: unknown } | undefined;
+  const preferredScheme: 'http' | 'https' = typeof result.url === 'string' && result.url.toLowerCase().startsWith('http://') ? 'http' : 'https';
+  const topSimilarURLs = parseTopSimilarURLs(result.top_similar_urls ?? riskIndicatorsWithOptionalTop?.top_similar_urls, preferredScheme);
+  const urlSimilarityIndex = typeof riskIndicatorsWithOptionalTop?.URLSimilarityIndex === 'number' ? riskIndicatorsWithOptionalTop.URLSimilarityIndex : null;
+  const isHttpsValue = typeof riskIndicatorsWithOptionalTop?.IsHTTPS === 'number' ? riskIndicatorsWithOptionalTop.IsHTTPS : null;
+  const urlCharProb = typeof riskIndicatorsWithOptionalTop?.URLCharProb === 'number' ? riskIndicatorsWithOptionalTop.URLCharProb : null;
+  const charContinuationRate = typeof riskIndicatorsWithOptionalTop?.CharContinuationRate === 'number' ? riskIndicatorsWithOptionalTop.CharContinuationRate : null;
+  const hasRiskCards = [urlSimilarityIndex, isHttpsValue, urlCharProb, charContinuationRate].some((value) => value !== null);
 
   return (
     <div className="bg-surface rounded-2xl p-6 md:p-8 shadow-card border border-sky-100">
@@ -138,6 +185,27 @@ function PredictionResult({ result, type }: PredictionResultProps) {
         <div className="mb-6 p-4 bg-gray-50 border border-gray-200 rounded-xl">
           <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-2">URL Verified</p>
           <p className="text-sm text-text font-mono break-all">{result.url}</p>
+        </div>
+      )}
+
+      {type === 'url' && topSimilarURLs.length > 0 && (
+        <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl">
+          <p className="text-xs font-semibold text-amber-700 uppercase tracking-wide mb-2">Top 5 Similar URLs (USI)</p>
+          <p className="text-xs text-amber-800 mb-3">
+            Similarity candidates are processed and indexed from the Domcop Top 10 Million Websites list.
+          </p>
+          <div className="space-y-2">
+            {topSimilarURLs.slice(0, 5).map((item, index) => (
+              <div
+                key={`${item.similar_url}-${index}`}
+                className="grid grid-cols-[2rem,1fr,6.5rem] gap-3 text-xs bg-white border border-amber-100 rounded-lg px-3 py-2"
+              >
+                <span className="font-semibold text-amber-700">#{index + 1}</span>
+                <span className="font-mono text-text break-all">{item.similar_url}</span>
+                <span className="font-semibold text-right text-amber-800">{item.URLSimilarityIndex.toFixed(6)}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -197,8 +265,52 @@ function PredictionResult({ result, type }: PredictionResultProps) {
       {type === 'url' && result.risk_indicators && (
         <div className="mb-6">
           <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-2">Risk Indicators</p>
-          <div className="p-4 bg-background rounded-xl border border-sky-100">
-            <pre className="text-xs text-text overflow-x-auto font-mono">{JSON.stringify(result.risk_indicators, null, 2)}</pre>
+          <div className="p-4 bg-linear-to-br from-cyan-50 to-blue-50 rounded-xl border border-cyan-100">
+            <p className="text-xs text-slate-700 mb-4 leading-relaxed">
+              Indicator methodology follows the URL feature-engineering framework described by Prasad and Chandra (2024, January) (https://doi.org/10.1016/j.cose.2023.103545).
+            </p>
+
+            {hasRiskCards ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {urlSimilarityIndex !== null && (
+                  <div className="rounded-lg border border-cyan-200 bg-white/80 p-3">
+                    <p className="text-[11px] uppercase tracking-wide text-cyan-700 font-semibold">URL Similarity Index</p>
+                    <p className="text-xl font-bold text-slate-900 mt-1">{formatRiskNumber(urlSimilarityIndex, 4)}</p>
+                    <div className="mt-2 h-1.5 w-full rounded-full bg-cyan-100 overflow-hidden">
+                      <div className="h-full rounded-full bg-cyan-500" style={{ width: `${Math.max(0, Math.min(100, urlSimilarityIndex))}%` }} />
+                    </div>
+                  </div>
+                )}
+
+                {isHttpsValue !== null && (
+                  <div className="rounded-lg border border-emerald-200 bg-white/80 p-3">
+                    <p className="text-[11px] uppercase tracking-wide text-emerald-700 font-semibold">HTTPS Signal</p>
+                    <p className="text-xl font-bold text-slate-900 mt-1">{isHttpsValue >= 1 ? 'Secure (HTTPS)' : 'Not HTTPS'}</p>
+                    <p className="text-xs text-slate-600 mt-1">Numeric value: {isHttpsValue.toFixed(0)}</p>
+                  </div>
+                )}
+
+                {urlCharProb !== null && (
+                  <div className="rounded-lg border border-indigo-200 bg-white/80 p-3">
+                    <p className="text-[11px] uppercase tracking-wide text-indigo-700 font-semibold">URL Character Probability</p>
+                    <p className="text-xl font-bold text-slate-900 mt-1">{formatRiskNumber(urlCharProb)}</p>
+                    <p className="text-xs text-slate-600 mt-1">Character-distribution likelihood score</p>
+                  </div>
+                )}
+
+                {charContinuationRate !== null && (
+                  <div className="rounded-lg border border-fuchsia-200 bg-white/80 p-3">
+                    <p className="text-[11px] uppercase tracking-wide text-fuchsia-700 font-semibold">Char Continuation Rate</p>
+                    <p className="text-xl font-bold text-slate-900 mt-1">{formatRiskNumber(charContinuationRate)}</p>
+                    <p className="text-xs text-slate-600 mt-1">Longest alpha, digit, and symbol sequence density</p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-lg border border-slate-200 bg-white/80 p-3 text-sm text-slate-700">
+                No structured risk indicators were returned for this prediction.
+              </div>
+            )}
           </div>
         </div>
       )}
