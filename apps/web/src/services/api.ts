@@ -7,7 +7,7 @@ const UPLOAD_JOB_STATUS_TIMEOUT_MS = 180000;
 const UPLOAD_JOB_RESULT_TIMEOUT_MS = 900000;
 
 export const api: AxiosInstance = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000',
+  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000',
   timeout: DEFAULT_API_TIMEOUT_MS,
   headers: { 'Content-Type': 'application/json' },
 });

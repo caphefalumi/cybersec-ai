@@ -31,19 +31,34 @@ class ModelRegistry:
         # Default to app/models relative to this file's location
         default_models_dir = Path(__file__).parent.parent / "models"
         self.models_dir = Path(os.environ.get("MODELS_DIR", str(default_models_dir)))
-        logger.info(f"ModelRegistry initialized with models_dir: {self.models_dir}")
+        repo_root = Path(__file__).resolve().parents[4]
+        notebook_url_models_dir = repo_root / "notebooks" / "url-detection"
+
+        self.model_search_dirs: List[Path] = [self.models_dir]
+        if notebook_url_models_dir.exists() and notebook_url_models_dir != self.models_dir:
+            self.model_search_dirs.append(notebook_url_models_dir)
+
+        logger.info(
+            "ModelRegistry initialized with model search dirs: %s",
+            ", ".join(str(path) for path in self.model_search_dirs),
+        )
+
+    def _resolve_model_path(self, model_name: str) -> Optional[Path]:
+        for search_dir in self.model_search_dirs:
+            for ext in [".pkl", ".pth"]:
+                path = search_dir / f"{model_name}{ext}"
+                if path.exists():
+                    return path
+        return None
     
     def load_model(self, model_name: str) -> Any:
         if model_name in self._models:
             logger.info(f"Returning cached model: {model_name}")
             return self._models[model_name]
-        
-        model_path = self.models_dir / f"{model_name}.pkl"
-        if not model_path.exists():
-            model_path = self.models_dir / f"{model_name}.pth"
-        
-        if not model_path.exists():
-            raise FileNotFoundError(f"Model not found: {model_name} (tried .pkl and .pth)")
+
+        model_path = self._resolve_model_path(model_name)
+        if model_path is None:
+            raise FileNotFoundError(f"Model not found: {model_name} (searched: {self.model_search_dirs})")
         
         logger.info(f"Loading model from: {model_path}")
         
@@ -74,20 +89,16 @@ class ModelRegistry:
         return vectorizer
     
     def get_model_path(self, model_name: str) -> Optional[Path]:
-        for ext in [".pkl", ".pth"]:
-            path = self.models_dir / f"{model_name}{ext}"
-            if path.exists():
-                return path
-        return None
+        return self._resolve_model_path(model_name)
     
     def list_available_models(self) -> Dict[str, Optional[Path]]:
-        if not self.models_dir.exists():
-            return {}
-        
         models = {}
-        for path in self.models_dir.iterdir():
-            if path.suffix in [".pkl", ".pth"]:
-                models[path.stem] = path
+        for search_dir in self.model_search_dirs:
+            if not search_dir.exists():
+                continue
+            for path in search_dir.iterdir():
+                if path.suffix in [".pkl", ".pth"]:
+                    models[path.stem] = path
         return models
     
     def preload_models(self, model_names: List[str]):

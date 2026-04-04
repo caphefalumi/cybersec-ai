@@ -5,6 +5,8 @@ import logging
 import json
 from typing import Dict, Any, Literal, Optional
 from pathlib import Path
+import math
+from collections import Counter
 import pandas as pd
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
@@ -124,6 +126,73 @@ def calculate_url_char_prob(url: str, prob_model: Dict[str, float]) -> float:
     if n == 0:
         return 0.0
     return sum(prob_model.get(char, 0.0) for char in valid_chars) / n
+
+
+def _phishdataset_url_entropy(url: str) -> float:
+    counts = Counter(url)
+    total = len(url)
+    if total == 0:
+        return 0.0
+    return -sum((count / total) * math.log2(count / total) for count in counts.values())
+
+
+def _extract_phishdataset_url_features(url: str) -> Dict[str, float]:
+    """Extract lexical URL features aligned with PhishDatasetBenchmark notebook."""
+    url = str(url)
+    try:
+        parsed = urlparse(url if url.startswith("http") else "http://" + url)
+        scheme = parsed.scheme
+        netloc = parsed.netloc
+        path = parsed.path
+        query = parsed.query
+    except Exception:
+        netloc = path = query = scheme = ""
+
+    domain_part = netloc.split(":")[0]
+    subdomains = domain_part.split(".") if domain_part else []
+    tld = subdomains[-1] if len(subdomains) >= 1 else ""
+    sld = subdomains[-2] if len(subdomains) >= 2 else ""
+
+    is_ip = int(bool(re.match(r"^\d{1,3}(\.\d{1,3}){3}$", domain_part)))
+    suspicious_words = [
+        "login", "verify", "secure", "account", "update",
+        "bank", "paypal", "confirm", "signin", "password",
+        "credential", "free", "lucky", "bonus", "winner",
+    ]
+    url_lower = url.lower()
+
+    return {
+        "url_length": len(url),
+        "domain_length": len(domain_part),
+        "path_length": len(path),
+        "query_length": len(query),
+        "num_dots": url.count("."),
+        "num_hyphens": url.count("-"),
+        "num_underscores": url.count("_"),
+        "num_slashes": url.count("/"),
+        "num_at": url.count("@"),
+        "num_question": url.count("?"),
+        "num_equals": url.count("="),
+        "num_ampersand": url.count("&"),
+        "num_percent": url.count("%"),
+        "num_digits": sum(char.isdigit() for char in url),
+        "num_subdomains": max(0, len(subdomains) - 2),
+        "has_https": int(scheme == "https"),
+        "has_http": int(scheme == "http"),
+        "has_ip": is_ip,
+        "has_port": int(":" in netloc and not is_ip),
+        "has_double_slash": int("//" in path),
+        "has_suspicious": int(any(word in url_lower for word in suspicious_words)),
+        "has_shortener": int(any(shortener in domain_part for shortener in ["bit.ly", "tinyurl", "goo.gl", "ow.ly", "t.co", "is.gd", "buff.ly"])),
+        "tld_length": len(tld),
+        "sld_length": len(sld),
+        "path_depth": path.count("/"),
+        "num_fragments": url.count("#"),
+        "url_entropy": _phishdataset_url_entropy(url),
+        "domain_entropy": _phishdataset_url_entropy(domain_part) if domain_part else 0.0,
+        "digit_ratio": sum(char.isdigit() for char in url) / max(len(url), 1),
+        "letter_ratio": sum(char.isalpha() for char in url) / max(len(url), 1),
+    }
 
 
 def clean_text(text: str) -> str:
@@ -618,6 +687,16 @@ class PredictionService:
             "top_risk_items": [],
         }
     
+    # Feature names expected by PhishDataset notebook models (raw URL lexical features)
+    _PHISHDATASET_URL_FEATURE_NAMES = [
+        "url_length", "domain_length", "path_length", "query_length", "num_dots",
+        "num_hyphens", "num_underscores", "num_slashes", "num_at", "num_question",
+        "num_equals", "num_ampersand", "num_percent", "num_digits", "num_subdomains",
+        "has_https", "has_http", "has_ip", "has_port", "has_double_slash",
+        "has_suspicious", "has_shortener", "tld_length", "sld_length", "path_depth",
+        "num_fragments", "url_entropy", "domain_entropy", "digit_ratio", "letter_ratio",
+    ]
+
     # Feature names expected by PhiUSIILPhishingURL models
     _URL_FEATURE_NAMES = [
         "URLLength", "DomainLength", "IsDomainIP", "CharContinuationRate",
@@ -894,6 +973,108 @@ class PredictionService:
             "prob_legitimate_scores": prob_legitimate_scores,
             "uncertain_flags": uncertain_flags,
             "model_used": "distilbert",
+        }
+
+    def _load_phishing_url_csv_tree_model(self, model_type: str, schema_variant: str):
+        model_candidates = {
+            "phishdataset_raw": {
+                "random_forest": ["PhishDataset_balanced_random_forest"],
+                "xgboost": ["PhishDataset_balanced_xgboost"],
+            },
+            "phiusiil_features": {
+                "random_forest": ["PhiUSIILPhishingURL_random_forest"],
+                "xgboost": ["PhiUSIILPhishingURL_xgboost"],
+            },
+        }
+
+        candidates = model_candidates.get(schema_variant, {}).get(model_type, [])
+        for model_name in candidates:
+            try:
+                model = self.registry.load_model(model_name)
+                return model, model_name
+            except FileNotFoundError:
+                logger.warning("Phishing URL CSV model not found: %s", model_name)
+                continue
+
+        raise FileNotFoundError(
+            f"No trained model artifact found for schema '{schema_variant}' and model_type '{model_type}'"
+        )
+
+    def predict_url_csv_tree_models(
+        self,
+        df: pd.DataFrame,
+        model_type: Literal["random_forest", "xgboost"],
+        schema_variant: Literal["phishdataset_raw", "phiusiil_features"],
+        url_column: str = "URL",
+    ) -> Dict[str, Any]:
+        """Run phishing URL CSV inference for Random Forest/XGBoost across both notebook schemas."""
+        model, resolved_model_name = self._load_phishing_url_csv_tree_model(model_type, schema_variant)
+
+        if schema_variant == "phishdataset_raw":
+            if url_column not in df.columns:
+                raise ValueError(f"Missing URL column '{url_column}' for raw URL CSV inference")
+
+            urls = df[url_column].astype(str).fillna("")
+            feature_rows = [_extract_phishdataset_url_features(url) for url in urls.tolist()]
+            features = pd.DataFrame(feature_rows, index=df.index)
+            features = features[self._PHISHDATASET_URL_FEATURE_NAMES]
+        else:
+            missing_columns = [column for column in self._URL_FEATURE_NAMES if column not in df.columns]
+            if missing_columns:
+                raise ValueError(
+                    "CSV schema mismatch for PhiUSIIL URL models. Missing required columns: "
+                    + ", ".join(missing_columns)
+                )
+
+            features = df[self._URL_FEATURE_NAMES].copy()
+            for column in self._URL_FEATURE_NAMES:
+                features[column] = pd.to_numeric(features[column], errors="coerce")
+
+            if features.isnull().any().any():
+                raise ValueError(
+                    "PhiUSIIL feature columns contain non-numeric or missing values required by the model"
+                )
+
+        raw_predictions = model.predict(features)
+
+        if hasattr(model, "predict_proba"):
+            probabilities = model.predict_proba(features)
+            classes = [int(value) for value in list(getattr(model, "classes_", []))]
+
+            if schema_variant == "phiusiil_features":
+                fraud_class = 0
+            else:
+                fraud_class = 1
+
+            if fraud_class in classes:
+                fraud_index = classes.index(fraud_class)
+                prob_fraud_scores = probabilities[:, fraud_index].astype(float)
+            elif probabilities.shape[1] > 1:
+                prob_fraud_scores = probabilities[:, 1].astype(float)
+            else:
+                prob_fraud_scores = probabilities[:, 0].astype(float)
+        else:
+            prob_fraud_scores = np.array(raw_predictions, dtype=float)
+
+        if schema_variant == "phiusiil_features":
+            predictions = np.array([0 if int(value) == 1 else 1 for value in raw_predictions], dtype=int)
+        else:
+            predictions = np.array([int(value) for value in raw_predictions], dtype=int)
+
+        prob_legitimate_scores = 1.0 - prob_fraud_scores
+        confidence_scores = np.where(predictions == 1, prob_fraud_scores, prob_legitimate_scores)
+        labels = ["Fraud" if prediction == 1 else "Legitimate" for prediction in predictions.tolist()]
+        uncertain_flags = [bool(max(fraud, legit) < 0.6) for fraud, legit in zip(prob_fraud_scores, prob_legitimate_scores)]
+
+        return {
+            "predictions": predictions.astype(int).tolist(),
+            "labels": labels,
+            "confidence_scores": [round(float(value), 6) for value in confidence_scores.tolist()],
+            "prob_fraud_scores": [round(float(value), 6) for value in prob_fraud_scores.tolist()],
+            "prob_legitimate_scores": [round(float(value), 6) for value in prob_legitimate_scores.tolist()],
+            "uncertain_flags": uncertain_flags,
+            "model_used": resolved_model_name,
+            "schema_variant": schema_variant,
         }
     
     def _predict_url_tree_models(self, url: str, preferred_model: str = "xgboost") -> Dict[str, Any]:

@@ -19,7 +19,21 @@ ALLOWED_MODELS_BY_TASK = {
     "phishing_sms": {"electra_small_discriminator", "tinybert", "distilbert"},
 }
 
-URL_LABEL_CANDIDATES = ["label", "Label", "CLASS_LABEL", "Class", "Result", "is_phishing", "Actual"]
+URL_LABEL_CANDIDATES = ["label", "Label", "Labels", "CLASS_LABEL", "Class", "Result", "is_phishing", "Actual"]
+URL_COLUMN_CANDIDATES = ["URLs", "URL", "url", "Url"]
+PHIUSIIL_TREE_REQUIRED_COLUMNS = [
+    "URLLength", "DomainLength", "IsDomainIP", "CharContinuationRate",
+    "TLDLength", "NoOfSubDomain", "HasObfuscation", "NoOfObfuscatedChar",
+    "ObfuscationRatio", "NoOfLettersInURL", "LetterRatioInURL",
+    "NoOfDegitsInURL", "DegitRatioInURL", "NoOfEqualsInURL", "NoOfQMarkInURL",
+    "NoOfAmpersandInURL", "NoOfOtherSpecialCharsInURL", "SpacialCharRatioInURL",
+    "IsHTTPS", "LineOfCode", "LargestLineLength", "HasTitle", "HasFavicon",
+    "Robots", "IsResponsive", "NoOfURLRedirect", "NoOfSelfRedirect",
+    "HasDescription", "NoOfPopup", "NoOfiFrame", "HasExternalFormSubmit",
+    "HasSocialNet", "HasSubmitButton", "HasHiddenFields", "HasPasswordField",
+    "Bank", "Pay", "Crypto", "HasCopyrightInfo", "NoOfImage", "NoOfCSS",
+    "NoOfJS", "NoOfSelfRef", "NoOfEmptyRef", "NoOfExternalRef",
+]
 MAX_UPLOAD_SIZE_BYTES = 700 * 1024 * 1024
 MAX_DISTILBERT_URL_ROWS = 300000
 MAX_RESPONSE_TABLE_ROWS = 10000
@@ -43,6 +57,57 @@ def _detect_label_column(df_columns: list[str]) -> str | None:
     for candidate in URL_LABEL_CANDIDATES:
         if candidate in df_columns:
             return candidate
+    return None
+
+
+def _detect_url_column(df_columns: list[str]) -> str | None:
+    for candidate in URL_COLUMN_CANDIDATES:
+        if candidate in df_columns:
+            return candidate
+    return None
+
+
+def _detect_phishing_url_tree_schema(df_columns: list[str]) -> tuple[str, str]:
+    if all(column in df_columns for column in PHIUSIIL_TREE_REQUIRED_COLUMNS):
+        return "phiusiil_features", _detect_url_column(df_columns) or "URL"
+
+    url_column = _detect_url_column(df_columns)
+    if url_column:
+        return "phishdataset_raw", url_column
+
+    raise ValueError(
+        "CSV schema mismatch for phishing_url tree models. "
+        "Expected either PhiUSIIL engineered feature columns or a raw URL column (URLs/URL/url)."
+    )
+
+
+def _normalize_actual_label_for_schema(value, schema_variant: str) -> int | None:
+    if value is None:
+        return None
+
+    text = str(value).strip().lower()
+    if text in {"", "nan", "none", "null"}:
+        return None
+
+    text_legitimate_values = {"legitimate", "safe", "benign", "false"}
+    text_fraud_values = {"phishing", "fraud", "malicious", "true"}
+
+    if text in text_legitimate_values:
+        return 0
+    if text in text_fraud_values:
+        return 1
+
+    if schema_variant == "phiusiil_features":
+        if text == "1":
+            return 0
+        if text == "0":
+            return 1
+    else:
+        if text == "0":
+            return 0
+        if text == "1":
+            return 1
+
     return None
 
 
@@ -91,8 +156,16 @@ def _count_csv_rows(file_path: Path) -> int:
         for chunk in iter(lambda: file_handle.read(1024 * 1024), b""):
             line_count += chunk.count(b"\n")
 
-    # Subtract header line when present
-    return max(line_count - 1, 0)
+    if file_path.stat().st_size == 0:
+        return 0
+
+    with open(file_path, "rb") as file_handle:
+        file_handle.seek(-1, os.SEEK_END)
+        has_trailing_newline = file_handle.read(1) == b"\n"
+
+    total_lines = line_count if has_trailing_newline else line_count + 1
+    # Subtract header line when present.
+    return max(total_lines - 1, 0)
 
 
 def _parse_rows_to_predict(value: str | None) -> tuple[str, int | None]:
@@ -390,6 +463,210 @@ def _build_url_distilbert_async_result(
     }
 
 
+def _build_url_tree_models_async_result(
+    file_path: Path,
+    job_id: str,
+    filename: str,
+    task_type: str,
+    model_type: str,
+    rows_to_predict_requested: str,
+    rows_to_predict_limit: int | None,
+) -> dict[str, Any]:
+    import pandas as pd
+    from sklearn.metrics import roc_auc_score
+
+    from ..services.prediction import get_prediction_service
+
+    header_df = pd.read_csv(file_path, nrows=0)
+    column_names = header_df.columns.tolist()
+
+    label_column = _detect_label_column(column_names)
+    if not label_column:
+        raise ValueError(
+            "Missing label column. Expected one of: " + ", ".join(URL_LABEL_CANDIDATES)
+        )
+
+    schema_variant, url_column = _detect_phishing_url_tree_schema(column_names)
+
+    rows_available = _count_csv_rows(file_path)
+    rows_total = min(rows_available, rows_to_predict_limit) if rows_to_predict_limit is not None else rows_available
+    batches_total = (rows_total + CSV_CHUNK_SIZE - 1) // CSV_CHUNK_SIZE if rows_total > 0 else 0
+
+    _update_job(
+        job_id,
+        progress={
+            "rows_total": rows_total,
+            "rows_available": rows_available,
+            "rows_processed": 0,
+            "batches_total": batches_total,
+            "batches_processed": 0,
+        },
+    )
+
+    service = get_prediction_service()
+
+    tn = fp = fn = tp = 0
+    predicted_legitimate_count = 0
+    predicted_fraud_count = 0
+    correct_count = 0
+    total_count = 0
+    auc_targets: list[int] = []
+    auc_scores: list[float] = []
+    captured_rows: list[dict[str, Any]] = []
+
+    selected_columns = [label_column]
+    if schema_variant == "phiusiil_features":
+        selected_columns.extend(PHIUSIIL_TREE_REQUIRED_COLUMNS)
+    if url_column not in selected_columns and url_column in column_names:
+        selected_columns.append(url_column)
+
+    row_offset = 0
+    for batch_index, chunk in enumerate(pd.read_csv(file_path, usecols=selected_columns, chunksize=CSV_CHUNK_SIZE), start=1):
+        remaining_rows = rows_total - total_count
+        if remaining_rows <= 0:
+            break
+
+        if len(chunk) > remaining_rows:
+            chunk = chunk.iloc[:remaining_rows].copy()
+
+        inference_result = service.predict_url_csv_tree_models(
+            chunk,
+            model_type=model_type,
+            schema_variant=schema_variant,
+            url_column=url_column,
+        )
+
+        predicted_binary = [int(value) for value in inference_result["predictions"]]
+        prob_fraud_scores = [float(value) for value in inference_result["prob_fraud_scores"]]
+        confidence_scores = [float(value) for value in inference_result["confidence_scores"]]
+
+        actual_binary: list[int] = []
+        invalid_rows = []
+        for idx, raw_value in enumerate(chunk[label_column].tolist()):
+            normalized = _normalize_actual_label_for_schema(raw_value, schema_variant)
+            if normalized is None:
+                invalid_rows.append(row_offset + idx)
+            else:
+                actual_binary.append(int(normalized))
+
+        if invalid_rows:
+            sample = invalid_rows[:5]
+            raise ValueError(
+                "Unable to normalize actual label values to binary classes for metric computation. "
+                f"Invalid row indices sample: {sample}"
+            )
+
+        auc_targets.extend(actual_binary)
+        auc_scores.extend(prob_fraud_scores)
+
+        for idx, prediction in enumerate(predicted_binary):
+            actual = actual_binary[idx]
+            is_correct = prediction == actual
+            if is_correct:
+                correct_count += 1
+
+            if actual == 0 and prediction == 0:
+                tn += 1
+            elif actual == 0 and prediction == 1:
+                fp += 1
+            elif actual == 1 and prediction == 0:
+                fn += 1
+            else:
+                tp += 1
+
+            if prediction == 0:
+                predicted_legitimate_count += 1
+            else:
+                predicted_fraud_count += 1
+
+            if len(captured_rows) < MAX_RESPONSE_TABLE_ROWS:
+                url_value = ""
+                if url_column in chunk.columns:
+                    url_value = str(chunk.iloc[idx][url_column])
+
+                captured_rows.append(
+                    {
+                        "URL": url_value,
+                        "Predict": "Fraud" if prediction == 1 else "Legitimate",
+                        "Actual": "Fraud" if actual == 1 else "Legitimate",
+                        "is_correct": is_correct,
+                        "confidence_score": round(confidence_scores[idx], 6),
+                    }
+                )
+
+        batch_rows = len(predicted_binary)
+        total_count += batch_rows
+        row_offset += batch_rows
+
+        _update_job(
+            job_id,
+            progress={
+                "rows_total": rows_total,
+                "rows_available": rows_available,
+                "rows_processed": total_count,
+                "batches_total": batches_total,
+                "batches_processed": batch_index,
+            },
+        )
+
+    total_for_metrics = tn + fp + fn + tp
+    accuracy = (tn + tp) / total_for_metrics if total_for_metrics > 0 else 0.0
+    precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    f1_score = (2 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
+
+    auc_score = None
+    if len(set(auc_targets)) == 2:
+        try:
+            auc_score = round(float(roc_auc_score(auc_targets, auc_scores)), 6)
+        except Exception:
+            auc_score = None
+
+    return {
+        "status": "success",
+        "mode": "task_specific_prediction",
+        "filename": filename,
+        "task_type": task_type,
+        "model_type": model_type,
+        "schema_variant": schema_variant,
+        "rows_to_predict_requested": rows_to_predict_requested,
+        "rows_predicted": total_count,
+        "rows_available": rows_available,
+        "data_shape": {
+            "rows": total_count,
+            "columns": len(column_names),
+        },
+        "column_names": column_names,
+        "prediction_frame": captured_rows,
+        "prediction_frame_total_rows": total_count,
+        "prediction_frame_truncated": total_count > len(captured_rows),
+        "metrics": {
+            "accuracy": round(float(accuracy), 6),
+            "precision": round(float(precision), 6),
+            "recall": round(float(recall), 6),
+            "f1_score": round(float(f1_score), 6),
+            "auc_score": auc_score,
+        },
+        "confusion_matrix": {
+            "labels": ["Legitimate", "Fraud"],
+            "matrix": [[tn, fp], [fn, tp]],
+            "tn": tn,
+            "fp": fp,
+            "fn": fn,
+            "tp": tp,
+        },
+        "filter_counts": {
+            "all": total_count,
+            "correct": correct_count,
+            "incorrect": total_count - correct_count,
+        },
+        "bar_chart": {
+            "labels": ["Legitimate", "Fraud"],
+            "values": [predicted_legitimate_count, predicted_fraud_count],
+        },
+    }
+
+
 def _build_mock_async_result(
     file_path: Path,
     filename: str,
@@ -513,6 +790,16 @@ def _process_upload_job(
     try:
         if task_type == "phishing_url" and model_type == "distilbert":
             result_payload = _build_url_distilbert_async_result(
+                file_path=file_path,
+                job_id=job_id,
+                filename=filename,
+                task_type=task_type,
+                model_type=model_type,
+                rows_to_predict_requested=rows_to_predict_requested,
+                rows_to_predict_limit=rows_to_predict_limit,
+            )
+        elif task_type == "phishing_url" and model_type in {"random_forest", "xgboost"}:
+            result_payload = _build_url_tree_models_async_result(
                 file_path=file_path,
                 job_id=job_id,
                 filename=filename,
