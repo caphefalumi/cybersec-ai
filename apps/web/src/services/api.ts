@@ -59,12 +59,12 @@ export const uploadCSV = async (
   formData.append('task_type', taskType);
   formData.append('model_type', modelType);
   formData.append('rows_to_predict', rowsToPredict);
-  
+
   const response = await api.post('/api/upload', formData, {
     timeout: UPLOAD_REQUEST_TIMEOUT_MS,
     headers: { 'Content-Type': 'multipart/form-data' },
   });
-  
+
   return response.data;
 };
 
@@ -158,24 +158,24 @@ export const streamChatMessage = async (
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message, history: [] }),
   });
-  
+
   if (!response.ok) {
     throw new Error(`HTTP error! status: ${response.status}`);
   }
-  
+
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  
+
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    
+
     buffer += decoder.decode(value, { stream: true });
-    
+
     const lines = buffer.split('\n');
     buffer = lines.pop() || '';
-    
+
     for (const line of lines) {
       if (line.startsWith('data: ')) {
         try {
@@ -191,7 +191,7 @@ export const streamChatMessage = async (
       }
     }
   }
-  
+
   if (buffer.startsWith('data: ')) {
     try {
       const data = JSON.parse(buffer.slice(6));
@@ -217,7 +217,7 @@ export interface AvatarUploadResponse {
 export const uploadProfilePicture = async (file: File, accessToken: string): Promise<AvatarUploadResponse> => {
   const formData = new FormData();
   formData.append('avatar', file);
-  
+
   const response = await fetch(`${WORKER_URL}/api/profile/avatar`, {
     method: 'POST',
     headers: {
@@ -225,12 +225,12 @@ export const uploadProfilePicture = async (file: File, accessToken: string): Pro
     },
     body: formData,
   });
-  
+
   if (!response.ok) {
     const error = await response.json();
     throw new Error(error.error || 'Failed to upload profile picture');
   }
-  
+
   return response.json();
 };
 
@@ -241,7 +241,7 @@ export const deleteProfilePicture = async (accessToken: string): Promise<void> =
       'Authorization': `Bearer ${accessToken}`,
     },
   });
-  
+
   if (!response.ok) {
     const error = await response.json();
     throw new Error(error.error || 'Failed to delete profile picture');
