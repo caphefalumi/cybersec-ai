@@ -1,10 +1,11 @@
-import { ExclamationCircleIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
+import { ExclamationCircleIcon, ArrowPathIcon, XMarkIcon } from '@heroicons/react/24/outline';
 
 interface ErrorMessageProps { 
   message?: string;
   description?: string;
   retryable?: boolean;
   onRetry?: () => void;
+  onDismiss?: () => void;
   className?: string;
 }
 
@@ -13,6 +14,7 @@ export default function ErrorMessage({
   description,
   retryable = false,
   onRetry,
+  onDismiss,
   className = ''
 }: ErrorMessageProps) {
   return (
@@ -34,6 +36,15 @@ export default function ErrorMessage({
           >
             <ArrowPathIcon className="w-4 h-4" aria-hidden="true" />
             Try again
+          </button>
+        )}
+        {onDismiss && (
+          <button
+            onClick={onDismiss}
+            className="absolute top-2 right-2 p-1 text-text-muted hover:text-danger rounded"
+            aria-label="Dismiss error"
+          >
+            <XMarkIcon className="w-4 h-4" />
           </button>
         )}
       </div>
