@@ -23,6 +23,9 @@ interface SimilarURLMatch {
 interface PredictionResultData {
   label: string;
   confidence_score: number;
+  is_phishing?: boolean;
+  confidence?: number;
+  model_type?: string;
   url?: string;
   model_used?: string;
   elapsed_time?: number;
@@ -75,6 +78,27 @@ interface PredictionResultProps {
 function PredictionResult({ result, type }: PredictionResultProps) {
   if (!result) return null;
 
+  const normalizedLabel =
+    typeof result.label === 'string' && result.label.length > 0
+      ? result.label
+      : result.is_phishing === true
+      ? 'Phishing'
+      : result.is_phishing === false
+      ? 'Legitimate'
+      : 'Unknown';
+
+  const normalizedConfidenceScore =
+    typeof result.confidence_score === 'number' && Number.isFinite(result.confidence_score)
+      ? result.confidence_score
+      : typeof result.confidence === 'number' && Number.isFinite(result.confidence)
+      ? result.confidence
+      : 0;
+
+  const normalizedModelUsed =
+    typeof result.model_used === 'string' && result.model_used.length > 0
+      ? result.model_used
+      : result.model_type;
+
   const getPredictionConfig = (label: string) => {
     if (label === 'Safe' || label === 'Legitimate') {
       return {
@@ -124,11 +148,11 @@ function PredictionResult({ result, type }: PredictionResultProps) {
     return configs[level] || configs.low;
   };
 
-  const config = getPredictionConfig(result.label);
-  const confidence = result.confidence_score * 100;
+  const config = getPredictionConfig(normalizedLabel);
+  const confidence = normalizedConfidenceScore * 100;
   const confidenceColor = confidence >= 80 ? 'bg-success' : confidence >= 50 ? 'bg-warning' : 'bg-danger';
   const hasElapsedTime = typeof result.elapsed_time === 'number' && Number.isFinite(result.elapsed_time);
-  const hasModelUsed = Boolean(result.model_used);
+  const hasModelUsed = Boolean(normalizedModelUsed);
   const riskIndicatorsWithOptionalTop = result.risk_indicators as RiskIndicators & { top_similar_urls?: unknown } | undefined;
   const preferredScheme: 'http' | 'https' = typeof result.url === 'string' && result.url.toLowerCase().startsWith('http://') ? 'http' : 'https';
   const topSimilarURLs = parseTopSimilarURLs(result.top_similar_urls ?? riskIndicatorsWithOptionalTop?.top_similar_urls, preferredScheme);
@@ -177,7 +201,7 @@ function PredictionResult({ result, type }: PredictionResultProps) {
           <ChartBarIcon className="w-5 h-5 text-primary" aria-hidden="true" />
           Confidence Analysis
         </h3>
-        <DoughnutChart confidence={result.confidence_score} label={result.label} />
+        <DoughnutChart confidence={normalizedConfidenceScore} label={normalizedLabel} />
       </div>
 
       { /* URL Display */ }
@@ -217,11 +241,13 @@ function PredictionResult({ result, type }: PredictionResultProps) {
               <div>
                 <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide">Model Used</p>
                 <p className="text-sm font-semibold text-blue-900 mt-1">
-                  {result.model_used === 'PhiUSIILPhishingURL_xgboost' && 'XGBoost'}
-                  {result.model_used === 'PhiUSIILPhishingURL_random_forest' && 'Random Forest'}
-                  {result.model_used === 'fallback_random_forest' && 'Random Forest (Fallback)'}
-                  {result.model_used === 'distilbert' && 'DistilBERT'}
-                  {!['PhiUSIILPhishingURL_xgboost', 'PhiUSIILPhishingURL_random_forest', 'fallback_random_forest', 'distilbert'].includes(result.model_used || '') && result.model_used}
+                  {normalizedModelUsed === 'PhiUSIILPhishingURL_xgboost' && 'XGBoost'}
+                  {normalizedModelUsed === 'xgboost' && 'XGBoost'}
+                  {normalizedModelUsed === 'PhiUSIILPhishingURL_random_forest' && 'Random Forest'}
+                  {normalizedModelUsed === 'random_forest' && 'Random Forest'}
+                  {normalizedModelUsed === 'fallback_random_forest' && 'Random Forest (Fallback)'}
+                  {normalizedModelUsed === 'distilbert' && 'DistilBERT'}
+                  {!['PhiUSIILPhishingURL_xgboost', 'xgboost', 'PhiUSIILPhishingURL_random_forest', 'random_forest', 'fallback_random_forest', 'distilbert'].includes(normalizedModelUsed || '') && normalizedModelUsed}
                 </p>
               </div>
             )}

@@ -29,7 +29,21 @@ function TextPage() {
       {result && (
         <div className="max-w-3xl mx-auto mt-8">
           <div className="bg-white rounded-2xl p-8 md:p-10 shadow-card">
-            <PredictionResult result={result as { is_phishing: boolean; confidence: number; model_type: string; risk_level?: string; analysis?: string }} type="text" />
+            <PredictionResult
+              result={result as {
+                label: string;
+                confidence_score: number;
+                model_used?: string;
+                model_type?: string;
+                elapsed_time?: number;
+                is_uncertain?: boolean;
+                suspicious_keywords?: string[];
+                risk_level?: string;
+                is_phishing?: boolean;
+                confidence?: number;
+              }}
+              type="text"
+            />
           </div>
         </div>
       )}

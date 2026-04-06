@@ -6,7 +6,7 @@ import time
 import uuid
 import httpx
 import os
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from ..services.validation import URLInput, TextInput
@@ -19,8 +19,12 @@ router = APIRouter(prefix="/api/predict", tags=["predictions"])
 WORKER_URL = os.environ.get("WORKER_URL", "https://cybersec-history-worker.dangduytoan13l.workers.dev")
 
 
-async def save_to_worker(input_type: str, model_used: str, result_summary: dict, metadata: dict = None):
+async def save_to_worker(input_type: str, model_used: str, result_summary: dict, metadata: dict = None, auth_token: str = None):
     try:
+        headers = {}
+        if auth_token:
+            headers["Authorization"] = f"Bearer {auth_token}"
+        
         async with httpx.AsyncClient(timeout=10.0) as client:
             await client.post(
                 f"{WORKER_URL}/api/predictions",
@@ -31,14 +35,15 @@ async def save_to_worker(input_type: str, model_used: str, result_summary: dict,
                     "model_used": model_used,
                     "result_summary": result_summary,
                     "metadata": metadata,
-                }
+                },
+                headers=headers
             )
     except Exception as e:
         logger.warning(f"Failed to save to worker (non-fatal): {e}")
 
 
 @router.post("/url")
-async def predict_url(input_data: URLInput) -> JSONResponse:
+async def predict_url(input_data: URLInput, request: Request) -> JSONResponse:
     start_time = time.time()
     try:
         logger.info(f"Processing URL prediction for: {input_data.url[:50]}... using model: {input_data.model_type}")
@@ -82,7 +87,9 @@ async def predict_url(input_data: URLInput) -> JSONResponse:
         "elapsed_time": elapsed_time,
     }
     
-    await save_to_worker("url", model_used, result_summary, metadata)
+    auth_header = request.headers.get("authorization", "")
+    auth_token = auth_header.replace("Bearer ", "") if auth_header.startswith("Bearer ") else None
+    await save_to_worker("url", model_used, result_summary, metadata, auth_token)
     
     return JSONResponse(content={
         "status": "success",
@@ -103,7 +110,7 @@ async def predict_url(input_data: URLInput) -> JSONResponse:
 
 
 @router.post("/text")
-async def predict_text(input_data: TextInput) -> JSONResponse:
+async def predict_text(input_data: TextInput, request: Request) -> JSONResponse:
     start_time = time.time()
     try:
         logger.info(f"Processing text prediction for {input_data.input_type}")
@@ -135,7 +142,9 @@ async def predict_text(input_data: TextInput) -> JSONResponse:
         "elapsed_time": elapsed_time,
     }
     
-    await save_to_worker("text", f"text_{input_data.input_type}", result_summary, metadata)
+    auth_header = request.headers.get("authorization", "")
+    auth_token = auth_header.replace("Bearer ", "") if auth_header.startswith("Bearer ") else None
+    await save_to_worker("text", f"text_{input_data.input_type}", result_summary, metadata, auth_token)
     
     return JSONResponse(content={
         "status": "success",

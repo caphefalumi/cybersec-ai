@@ -34,6 +34,10 @@ type PredictionRow = {
   created_at: string;
 };
 
+type ExistingLookupRow = {
+  id: string;
+};
+
 const app = new Hono<{ Bindings: Env }>();
 
 app.use('*', cors({
@@ -395,20 +399,104 @@ app.post('/api/predictions', async (c) => {
 
   const ts = timestamp || new Date().toISOString();
 
-  await c.env.DB.prepare(
-    `INSERT INTO predictions (id, user_id, timestamp, input_type, model_used, result_summary, metadata, confidence_avg, uncertain_count)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).bind(
-    id,
-    user_id,
-    ts,
-    input_type,
-    model_used,
-    JSON.stringify(result_summary),
-    metadata ? JSON.stringify(metadata) : null,
-    confidence_avg ?? null,
-    uncertain_count ?? null
-  ).run();
+  const urlKey = input_type === 'url' ? normalizeKeyValue(
+    readStringField(result_summary, 'url') ?? readStringField(metadata, 'url')
+  ) : null;
+  const textKey = input_type === 'text' ? normalizeKeyValue(
+    readStringField(result_summary, 'text')
+      ?? readStringField(result_summary, 'text_preview')
+      ?? readStringField(metadata, 'text')
+      ?? readStringField(metadata, 'text_preview')
+  ) : null;
+
+  if (input_type === 'url' && urlKey) {
+    const existing = await c.env.DB.prepare(
+      `SELECT id FROM predictions
+       WHERE user_id = ? AND input_type = 'url'
+       AND LOWER(COALESCE(json_extract(result_summary, '$.url'), json_extract(metadata, '$.url'), '')) = ?
+       ORDER BY timestamp DESC LIMIT 1`
+    ).bind(user_id, urlKey).first() as ExistingLookupRow | null;
+
+    if (existing) {
+      const existingRow = await c.env.DB.prepare('SELECT * FROM predictions WHERE id = ?').bind(existing.id).first() as PredictionRow | null;
+      if (existingRow) {
+        return c.json(deserialize(existingRow), 200);
+      }
+    }
+  }
+
+  if (input_type === 'text' && textKey) {
+    const existing = await c.env.DB.prepare(
+      `SELECT id FROM predictions
+       WHERE user_id = ? AND input_type = 'text'
+       AND LOWER(COALESCE(
+         json_extract(result_summary, '$.text'),
+         json_extract(result_summary, '$.text_preview'),
+         json_extract(metadata, '$.text'),
+         json_extract(metadata, '$.text_preview'),
+         ''
+       )) = ?
+       ORDER BY timestamp DESC LIMIT 1`
+    ).bind(user_id, textKey).first() as ExistingLookupRow | null;
+
+    if (existing) {
+      const existingRow = await c.env.DB.prepare('SELECT * FROM predictions WHERE id = ?').bind(existing.id).first() as PredictionRow | null;
+      if (existingRow) {
+        return c.json(deserialize(existingRow), 200);
+      }
+    }
+  }
+
+  try {
+    await c.env.DB.prepare(
+      `INSERT INTO predictions (id, user_id, timestamp, input_type, model_used, result_summary, metadata, confidence_avg, uncertain_count)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(
+      id,
+      user_id,
+      ts,
+      input_type,
+      model_used,
+      JSON.stringify(result_summary),
+      metadata ? JSON.stringify(metadata) : null,
+      confidence_avg ?? null,
+      uncertain_count ?? null
+    ).run();
+  } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      if (input_type === 'url' && urlKey) {
+        const existing = await c.env.DB.prepare(
+          `SELECT * FROM predictions
+           WHERE user_id = ? AND input_type = 'url'
+           AND LOWER(COALESCE(json_extract(result_summary, '$.url'), json_extract(metadata, '$.url'), '')) = ?
+           ORDER BY timestamp DESC LIMIT 1`
+        ).bind(user_id, urlKey).first() as PredictionRow | null;
+        if (existing) {
+          return c.json(deserialize(existing), 200);
+        }
+      }
+
+      if (input_type === 'text' && textKey) {
+        const existing = await c.env.DB.prepare(
+          `SELECT * FROM predictions
+           WHERE user_id = ? AND input_type = 'text'
+           AND LOWER(COALESCE(
+             json_extract(result_summary, '$.text'),
+             json_extract(result_summary, '$.text_preview'),
+             json_extract(metadata, '$.text'),
+             json_extract(metadata, '$.text_preview'),
+             ''
+           )) = ?
+           ORDER BY timestamp DESC LIMIT 1`
+        ).bind(user_id, textKey).first() as PredictionRow | null;
+        if (existing) {
+          return c.json(deserialize(existing), 200);
+        }
+      }
+    }
+
+    throw error;
+  }
 
   await c.env.DB.prepare(
     `DELETE FROM predictions WHERE id NOT IN (
@@ -495,147 +583,28 @@ function tryParse(str: string) {
   }
 }
 
-// ── Prediction Endpoints ─────────────────────────────────────────────────────
-
-const PREDICTION_PROMPT = `You are a cybersecurity AI model that analyzes URLs, emails, and SMS messages for phishing and fraud.
-
-You must respond with ONLY a valid JSON object in this exact format:
-
-{
-  "prediction": 0 or 1,
-  "label": "Safe" or "Phishing" or "Fraud" or "Legitimate",
-  "confidence_score": 0.0-1.0,
-  "is_uncertain": true/false,
-  "risk_level": "low" or "medium" or "high",
-  "analysis": "Brief explanation of your decision"
+function readStringField(source: Record<string, unknown> | undefined, key: string): string | null {
+  if (!source) {
+    return null;
+  }
+  const value = source[key];
+  return typeof value === 'string' ? value : null;
 }
 
-Analysis guidelines:
-- prediction: 0 = safe/legitimate, 1 = phishing/fraud
-- confidence_score: Your confidence in the prediction (0.0 to 1.0)
-- is_uncertain: true if confidence < 0.6
-- risk_level: "low" (confidence < 0.4), "medium" (0.4-0.7), "high" (> 0.7)
-- analysis: 1-2 sentences explaining key indicators
-
-For URLs, check:
-- IP addresses in domain, suspicious keywords (login, verify, secure), URL shorteners, misspellings, excessive subdomains
-
-For text/email/SMS, check:
-- Urgency tactics, requests for credentials, suspicious links, poor grammar, generic greetings, too-good-to-be-true offers
-
-Be decisive and provide clear risk assessment.`;
-
-app.post('/api/predict/url', async (c) => {
-  try {
-    const body = await c.req.json();
-    const url = body.url || '';
-    const model_type = body.model_type || 'xgboost';
-    
-    if (!url) {
-      return c.json({ error: 'Missing URL' }, 400);
-    }
-    
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      return c.json({ error: 'URL must start with http:// or https://' }, 400);
-    }
-    
-    const env = c.env;
-    const workersai = createWorkersAI({ binding: env.AI as any });
-    
-    const result = await generateText({
-      model: workersai('@cf/nvidia/nemotron-3-120b-a12b') as any,
-      system: PREDICTION_PROMPT,
-      messages: [{ role: 'user', content: `Analyze this URL for phishing using ${model_type} model approach: ${url}` }]
-    });
-    
-    let parsed;
-    try {
-      parsed = JSON.parse(result.text);
-    } catch {
-      // Fallback if AI doesn't return valid JSON
-      parsed = {
-        prediction: 0,
-        label: 'Unknown',
-        confidence_score: 0.5,
-        is_uncertain: true,
-        risk_level: 'medium',
-        analysis: 'Unable to analyze URL'
-      };
-    }
-    
-    return c.json({
-      status: 'success',
-      url: url,
-      prediction: parsed.prediction,
-      label: parsed.label,
-      confidence_score: parsed.confidence_score,
-      is_uncertain: parsed.is_uncertain,
-      risk_level: parsed.risk_level,
-      risk_indicators: { analysis: parsed.analysis },
-      model_used: model_type
-    });
-  } catch (error: any) {
-    console.error('URL prediction error:', error);
-    return c.json({ error: error.message }, 500);
+function normalizeKeyValue(value: string | null): string | null {
+  if (!value) {
+    return null;
   }
-});
+  const normalized = value.trim().toLowerCase();
+  return normalized.length > 0 ? normalized : null;
+}
 
-app.post('/api/predict/text', async (c) => {
-  try {
-    const body = await c.req.json();
-    const text = body.text || '';
-    const input_type = body.input_type || 'email';
-    
-    if (!text) {
-      return c.json({ error: 'Missing text' }, 400);
-    }
-    
-    if (text.length < 10) {
-      return c.json({ error: 'Text too short (min 10 characters)' }, 400);
-    }
-    
-    const env = c.env;
-    const workersai = createWorkersAI({ binding: env.AI as any });
-    
-    const result = await generateText({
-      model: workersai('@cf/nvidia/nemotron-3-120b-a12b') as any,
-      system: PREDICTION_PROMPT,
-      messages: [{ role: 'user', content: `Analyze this ${input_type} for phishing/fraud:\n\n${text}` }]
-    });
-    
-    let parsed;
-    try {
-      parsed = JSON.parse(result.text);
-    } catch {
-      // Fallback if AI doesn't return valid JSON
-      parsed = {
-        prediction: 0,
-        label: 'Unknown',
-        confidence_score: 0.5,
-        is_uncertain: true,
-        risk_level: 'medium',
-        analysis: 'Unable to analyze text',
-        suspicious_keywords: []
-      };
-    }
-    
-    const text_display = text.length > 200 ? text.substring(0, 200) + '...' : text;
-    
-    return c.json({
-      status: 'success',
-      text: text_display,
-      input_type: input_type,
-      prediction: parsed.prediction,
-      label: parsed.label,
-      confidence_score: parsed.confidence_score,
-      is_uncertain: parsed.is_uncertain,
-      suspicious_keywords: parsed.suspicious_keywords || []
-    });
-  } catch (error: any) {
-    console.error('Text prediction error:', error);
-    return c.json({ error: error.message }, 500);
+function isUniqueConstraintError(error: unknown): boolean {
+  if (error instanceof Error) {
+    return error.message.includes('SQLITE_CONSTRAINT_UNIQUE');
   }
-});
+  return false;
+}
 
 // ── AI Chatbot ───────────────────────────────────────────────────────────────
 
