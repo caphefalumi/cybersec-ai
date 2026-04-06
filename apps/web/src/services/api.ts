@@ -18,7 +18,7 @@ export const workerApi: AxiosInstance = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
-function handleResponseError(error: AxiosError<{ error?: string; detail?: string }>) {
+function handleResponseError(error: AxiosError<{ error?: string; detail?: string; message?: string }>) {
   if (error.code === 'ECONNABORTED') {
     throw new Error('Request timed out while waiting for server response. Please wait and retry.');
   }
@@ -38,7 +38,7 @@ function handleResponseError(error: AxiosError<{ error?: string; detail?: string
     if (error.response.status === 503) {
       throw new Error('Service is currently unavailable. Please try again later.');
     }
-    throw new Error(error.response.data?.error || error.response.data?.detail || 'An error occurred');
+    throw new Error(error.response.data?.error || error.response.data?.detail || error.response.data?.message || 'An error occurred');
   } else if (error.request) {
     throw new Error('No response from server. Please check your connection.');
   }

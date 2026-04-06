@@ -46,6 +46,7 @@ MAX_UPLOAD_SIZE_BYTES = 700 * 1024 * 1024
 MAX_DISTILBERT_URL_ROWS = 300000
 MAX_RESPONSE_TABLE_ROWS = 10000
 CSV_CHUNK_SIZE = 10000
+DISTILBERT_URL_CHUNK_SIZE = 500
 ROWS_TO_PREDICT_OPTIONS: dict[str, int | None] = {
     "5000": 5000,
     "10000": 10000,
@@ -431,7 +432,9 @@ def _build_url_distilbert_async_result(
             f"Maximum supported rows per request is {MAX_DISTILBERT_URL_ROWS}, received {rows_total}."
         )
 
-    batches_total = (rows_total + CSV_CHUNK_SIZE - 1) // CSV_CHUNK_SIZE if rows_total > 0 else 0
+    # Use smaller chunking for DistilBERT URL jobs so polling progress is visible on medium datasets.
+    chunk_size = DISTILBERT_URL_CHUNK_SIZE
+    batches_total = (rows_total + chunk_size - 1) // chunk_size if rows_total > 0 else 0
     _update_job(
         job_id,
         progress={
@@ -456,7 +459,7 @@ def _build_url_distilbert_async_result(
 
     selected_columns = required_columns + [label_column]
     row_offset = 0
-    for batch_index, chunk in enumerate(pd.read_csv(file_path, usecols=selected_columns, chunksize=CSV_CHUNK_SIZE), start=1):
+    for batch_index, chunk in enumerate(pd.read_csv(file_path, usecols=selected_columns, chunksize=chunk_size), start=1):
         remaining_rows = rows_total - total_count
         if remaining_rows <= 0:
             break
