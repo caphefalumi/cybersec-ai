@@ -36,6 +36,9 @@ export interface UploadResponse {
   filename?: string;
   task_type?: string;
   model_type?: string;
+  model_used?: string;
+  label_column_used?: string | null;
+  labeled_rows?: number;
   data_shape?: {
     rows: number;
     columns: number;
@@ -44,7 +47,7 @@ export interface UploadResponse {
   prediction_frame?: Array<{
     URL: string;
     Predict: 'Legitimate' | 'Fraud';
-    Actual: 'Legitimate' | 'Fraud';
+    Actual: 'Legitimate' | 'Fraud' | 'Unknown';
     is_correct: boolean;
     confidence_score: number;
   }>;

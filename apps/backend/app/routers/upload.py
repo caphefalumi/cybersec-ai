@@ -2,6 +2,7 @@ import logging
 import os
 import tempfile
 import uuid
+import csv
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
@@ -27,7 +28,9 @@ EMAIL_LABEL_CANDIDATES = [
 EMAIL_TEXT_COLUMN_CANDIDATES = [
     "text", "Text", "email", "Email", "body", "Body", "message", "Message", "content", "Content", "Email Text",
 ]
-CARD_LABEL_CANDIDATES = ["Class", "class", "label", "Label", "is_fraud", "fraud", "target", "Target"]
+CARD_LABEL_CANDIDATES = [
+    "Class", "class", "label", "Label", "is_fraud", "isFraud", "IsFraud", "fraud", "target", "Target",
+]
 CARD_ID_CANDIDATES = ["id", "Id", "ID", "transaction_id", "TransactionID"]
 PHIUSIIL_TREE_REQUIRED_COLUMNS = [
     "URLLength", "DomainLength", "IsDomainIP", "CharContinuationRate",
@@ -146,10 +149,27 @@ def _normalize_credit_card_label(value) -> int | None:
     if text in {"", "nan", "none", "null"}:
         return None
 
-    if text in {"0", "legitimate", "safe", "benign", "false", "non-fraud", "normal"}:
+    normalized = " ".join(text.replace("_", " ").replace("-", " ").split())
+
+    try:
+        numeric = float(normalized)
+        if numeric == 0.0:
+            return 0
+        if numeric == 1.0:
+            return 1
+    except Exception:
+        pass
+
+    if normalized in {"0", "legitimate", "safe", "benign", "false", "non fraud", "normal", "not fraud", "genuine", "clean"}:
         return 0
-    if text in {"1", "fraud", "phishing", "malicious", "true", "anomaly"}:
+    if normalized in {"1", "fraud", "phishing", "malicious", "true", "anomaly", "attack", "scam"}:
         return 1
+
+    if any(keyword in normalized for keyword in ["not fraud", "non fraud", "legitimate", "benign"]):
+        return 0
+    if any(keyword in normalized for keyword in ["fraud", "malicious", "anomaly", "phish"]):
+        return 1
+
     return None
 
 
@@ -252,11 +272,82 @@ def _select_best_email_label_column(file_path: Path, column_names: list[str], te
     return best_column if best_score >= 0.5 else None
 
 
+def _normalize_column_key(name: str) -> str:
+    return "".join(ch for ch in str(name).strip().lower() if ch.isalnum())
+
+
 def _detect_first_existing_column(column_names: list[str], candidates: list[str]) -> str | None:
     for candidate in candidates:
         if candidate in column_names:
             return candidate
+
+    normalized_lookup: dict[str, str] = {}
+    for column in column_names:
+        key = _normalize_column_key(column)
+        if key not in normalized_lookup:
+            normalized_lookup[key] = column
+
+    for candidate in candidates:
+        key = _normalize_column_key(candidate)
+        if key in normalized_lookup:
+            return normalized_lookup[key]
+
     return None
+
+
+def _select_best_credit_card_label_column(file_path: Path, column_names: list[str], csv_sep: str = ",") -> str | None:
+    import pandas as pd
+
+    inferred_candidates: list[str] = []
+    for candidate in CARD_LABEL_CANDIDATES:
+        resolved = _detect_first_existing_column(column_names, [candidate])
+        if resolved and resolved not in inferred_candidates:
+            inferred_candidates.append(resolved)
+
+    for column in column_names:
+        normalized_name = str(column).strip().lower()
+        if any(token in normalized_name for token in ["label", "class", "target", "fraud", "is_"]):
+            if column not in inferred_candidates:
+                inferred_candidates.append(column)
+
+    if not inferred_candidates:
+        return None
+
+    try:
+        sample_size = min(5000, max(_count_csv_rows(file_path), 1))
+        sample_df = pd.read_csv(file_path, nrows=sample_size, usecols=inferred_candidates, sep=csv_sep)
+    except Exception:
+        return inferred_candidates[0]
+
+    best_column = None
+    best_score = -1.0
+
+    for column in inferred_candidates:
+        if column not in sample_df.columns:
+            continue
+
+        series = sample_df[column]
+        normalized_values = series.map(_normalize_credit_card_label)
+        valid_mask = normalized_values.notna()
+        valid_count = int(valid_mask.sum())
+        total_count = int(len(series))
+        valid_ratio = (valid_count / total_count) if total_count > 0 else 0.0
+
+        class_count = int(normalized_values[valid_mask].nunique()) if valid_count > 0 else 0
+        class_bonus = 0.2 if class_count == 2 else (0.1 if class_count == 1 else 0.0)
+
+        unique_ratio = float(series.astype(str).nunique() / max(total_count, 1))
+        low_cardinality_bonus = 0.1 if unique_ratio <= 0.2 else 0.0
+
+        score = valid_ratio + class_bonus + low_cardinality_bonus
+        if score > best_score:
+            best_score = score
+            best_column = column
+
+    if best_column is None:
+        return None
+
+    return best_column if best_score >= 0.5 else None
 
 
 def _sanitize_json_value(value):
@@ -296,6 +387,20 @@ def _count_csv_rows(file_path: Path) -> int:
     total_lines = line_count if has_trailing_newline else line_count + 1
     # Subtract header line when present.
     return max(total_lines - 1, 0)
+
+
+def _detect_csv_delimiter(file_path: Path, default: str = ",") -> str:
+    try:
+        with open(file_path, "r", encoding="utf-8", errors="ignore") as file_handle:
+            sample = file_handle.read(4096)
+
+        if not sample:
+            return default
+
+        dialect = csv.Sniffer().sniff(sample, delimiters=[",", ";", "\t", "|"])
+        return dialect.delimiter or default
+    except Exception:
+        return default
 
 
 def _parse_rows_to_predict(value: str | None) -> tuple[str, int | None]:
@@ -1065,10 +1170,11 @@ def _build_credit_card_async_result(
 
     from ..services.prediction import get_prediction_service
 
-    header_df = pd.read_csv(file_path, nrows=0)
+    detected_sep = _detect_csv_delimiter(file_path)
+    header_df = pd.read_csv(file_path, nrows=0, sep=detected_sep)
     column_names = header_df.columns.tolist()
 
-    label_column = _detect_first_existing_column(column_names, CARD_LABEL_CANDIDATES)
+    label_column = _select_best_credit_card_label_column(file_path, column_names, csv_sep=detected_sep)
     id_column = _detect_first_existing_column(column_names, CARD_ID_CANDIDATES)
 
     rows_available = _count_csv_rows(file_path)
@@ -1092,13 +1198,14 @@ def _build_credit_card_async_result(
     predicted_legitimate_count = 0
     predicted_fraud_count = 0
     correct_count = 0
+    labeled_count = 0
     total_count = 0
     auc_targets: list[int] = []
     auc_scores: list[float] = []
     captured_rows: list[dict[str, Any]] = []
 
     row_offset = 0
-    for batch_index, chunk in enumerate(pd.read_csv(file_path, chunksize=CSV_CHUNK_SIZE), start=1):
+    for batch_index, chunk in enumerate(pd.read_csv(file_path, chunksize=CSV_CHUNK_SIZE, sep=detected_sep), start=1):
         remaining_rows = rows_total - total_count
         if remaining_rows <= 0:
             break
@@ -1115,34 +1222,27 @@ def _build_credit_card_async_result(
         confidence_scores = [float(value) for value in inference_result["confidence_scores"]]
 
         if label_column:
-            actual_binary: list[int] = []
-            invalid_rows = []
+            actual_binary: list[int | None] = []
             for idx, raw_value in enumerate(chunk[label_column].tolist()):
                 normalized = _normalize_credit_card_label(raw_value)
-                if normalized is None:
-                    invalid_rows.append(row_offset + idx)
-                else:
-                    actual_binary.append(int(normalized))
+                actual_binary.append(int(normalized) if normalized is not None else None)
 
-            if invalid_rows:
-                sample = invalid_rows[:5]
-                raise ValueError(
-                    "Unable to normalize actual credit card label values to binary classes. "
-                    f"Invalid row indices sample: {sample}"
-                )
-
-            auc_targets.extend(actual_binary)
-            auc_scores.extend(confidence_scores)
+            for idx, actual in enumerate(actual_binary):
+                if actual is None:
+                    continue
+                labeled_count += 1
+                auc_targets.append(actual)
+                auc_scores.append(confidence_scores[idx])
         else:
-            actual_binary = [0] * len(predicted_binary)
+            actual_binary = [None] * len(predicted_binary)
 
         for idx, prediction in enumerate(predicted_binary):
             actual = actual_binary[idx]
-            is_correct = (prediction == actual) if label_column else False
-            if label_column and is_correct:
+            is_correct = (actual is not None and prediction == actual)
+            if is_correct:
                 correct_count += 1
 
-            if label_column:
+            if actual is not None:
                 if actual == 0 and prediction == 0:
                     tn += 1
                 elif actual == 0 and prediction == 1:
@@ -1166,7 +1266,7 @@ def _build_credit_card_async_result(
                     {
                         "URL": str(row_identifier),
                         "Predict": "Fraud" if prediction == 1 else "Legitimate",
-                        "Actual": "Fraud" if actual == 1 else "Legitimate",
+                        "Actual": "Fraud" if actual == 1 else ("Legitimate" if actual == 0 else "Unknown"),
                         "is_correct": is_correct,
                         "confidence_score": round(confidence_scores[idx], 6),
                     }
@@ -1200,13 +1300,15 @@ def _build_credit_card_async_result(
         except Exception:
             auc_score = None
 
-    return {
+    result_payload = {
         "status": "success",
         "mode": "task_specific_prediction",
         "filename": filename,
         "task_type": task_type,
         "model_type": model_type,
         "model_used": resolved_model_used if "resolved_model_used" in locals() else model_type,
+        "label_column_used": label_column,
+        "labeled_rows": labeled_count,
         "rows_to_predict_requested": rows_to_predict_requested,
         "rows_predicted": total_count,
         "rows_available": rows_available,
@@ -1218,31 +1320,45 @@ def _build_credit_card_async_result(
         "prediction_frame": captured_rows,
         "prediction_frame_total_rows": total_count,
         "prediction_frame_truncated": total_count > len(captured_rows),
-        "metrics": {
-            "accuracy": round(float(accuracy), 6),
-            "precision": round(float(precision), 6),
-            "recall": round(float(recall), 6),
-            "f1_score": round(float(f1_score), 6),
-            "auc_score": auc_score,
-        },
-        "confusion_matrix": {
-            "labels": ["Legitimate", "Fraud"],
-            "matrix": [[tn, fp], [fn, tp]],
-            "tn": tn,
-            "fp": fp,
-            "fn": fn,
-            "tp": tp,
-        },
         "filter_counts": {
             "all": total_count,
             "correct": correct_count,
-            "incorrect": total_count - correct_count,
+            "incorrect": max(labeled_count - correct_count, 0),
         },
         "bar_chart": {
             "labels": ["Legitimate", "Fraud"],
             "values": [predicted_legitimate_count, predicted_fraud_count],
         },
     }
+
+    if labeled_count > 0:
+        result_payload["metrics"] = {
+            "accuracy": round(float(accuracy), 6),
+            "precision": round(float(precision), 6),
+            "recall": round(float(recall), 6),
+            "f1_score": round(float(f1_score), 6),
+            "auc_score": auc_score,
+        }
+        result_payload["confusion_matrix"] = {
+            "labels": ["Legitimate", "Fraud"],
+            "matrix": [[tn, fp], [fn, tp]],
+            "tn": tn,
+            "fp": fp,
+            "fn": fn,
+            "tp": tp,
+        }
+        if labeled_count < total_count:
+            result_payload["message"] = (
+                f"Computed metrics on {labeled_count} labeled rows out of {total_count}. "
+                "Rows with invalid/missing labels are excluded from confusion matrix and metric calculations."
+            )
+    else:
+        result_payload["message"] = (
+            "No valid ground-truth label column was detected for credit-card metrics. "
+            "Predictions are returned, but confusion matrix and metric scores are omitted."
+        )
+
+    return result_payload
 
 
 def _build_email_async_result(

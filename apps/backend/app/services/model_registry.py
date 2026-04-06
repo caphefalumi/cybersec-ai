@@ -55,7 +55,7 @@ class ModelRegistry:
     
     def load_model(self, model_name: str) -> Any:
         if model_name in self._models:
-            logger.info(f"Returning cached model: {model_name}")
+            logger.debug(f"Returning cached model: {model_name}")
             return self._models[model_name]
 
         model_path = self._resolve_model_path(model_name)

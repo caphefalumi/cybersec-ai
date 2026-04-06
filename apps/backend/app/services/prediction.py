@@ -629,12 +629,28 @@ class PredictionService:
         threshold_override: Optional[float] = None,
         use_bundle_threshold: bool = True,
     ) -> Dict[str, Any]:
-        # credit_card_1.pkl is an XGBoost artifact; prefer it for xgboost requests.
-        csv_model_candidates = {
-            "xgboost": ["credit_card_1", "credit_card_2"],
-            "knn": ["credit_card_1", "credit_card_2"],
-            "random_forest": ["credit_card_1", "credit_card_2"],
-        }
+        def _normalize_col(name: str) -> str:
+            return "".join(ch for ch in str(name).strip().lower() if ch.isalnum())
+
+        normalized_col_map = {_normalize_col(col): col for col in df.columns}
+        canonical_credit_card_keys = ["time"] + [f"v{i}" for i in range(1, 29)] + ["amount"]
+        has_canonical_credit_card_schema = all(key in normalized_col_map for key in canonical_credit_card_keys)
+
+        # credit_card_1.pkl is the canonical 30-feature XGBoost model.
+        # credit_card_2.pkl (LightGBM) is for notebook IEEE-like wide schema.
+        if has_canonical_credit_card_schema:
+            csv_model_candidates = {
+                "xgboost": ["credit_card_1", "credit_card_2"],
+                "knn": ["credit_card_1", "credit_card_2"],
+                "random_forest": ["credit_card_1", "credit_card_2"],
+            }
+        else:
+            csv_model_candidates = {
+                "xgboost": ["credit_card_2", "credit_card_1"],
+                "knn": ["credit_card_2", "credit_card_1"],
+                "random_forest": ["credit_card_2", "credit_card_1"],
+            }
+
         model_candidates = csv_model_candidates.get(model_type, ["credit_card_1", "credit_card_2"])
         threshold = 0.5
         model = None
@@ -668,37 +684,76 @@ class PredictionService:
 
         if threshold_override is not None:
             threshold = float(threshold_override)
-        
-        excluded_columns = {"id", "class", "label", "is_fraud", "fraud", "target", "actual"}
-        expected_credit_card_columns = ["Time"] + [f"V{i}" for i in range(1, 29)] + ["Amount"]
 
-        if all(column in df.columns for column in expected_credit_card_columns):
-            feature_cols = expected_credit_card_columns
+        def _encode_series_to_numeric(series: pd.Series) -> pd.Series:
+            numeric = pd.to_numeric(series, errors="coerce")
+            if numeric.notna().sum() > 0:
+                return numeric
+
+            hashed = pd.util.hash_pandas_object(series.astype(str), index=False)
+            return (hashed.astype("uint64") % 1_000_000).astype(float)
+
+        X_input: Any
+
+        # Path A: canonical 30-feature model input
+        if model_name == "credit_card_1" or has_canonical_credit_card_schema:
+            expected_credit_card_columns = [normalized_col_map[key] for key in canonical_credit_card_keys if key in normalized_col_map]
+
+            if len(expected_credit_card_columns) < 5:
+                raise ValueError(
+                    "Credit-card CSV schema mismatch for canonical model. "
+                    "Expected columns equivalent to Time, V1..V28, Amount."
+                )
+
+            feature_df = df[expected_credit_card_columns].copy()
+            for column in feature_df.columns:
+                feature_df[column] = _encode_series_to_numeric(feature_df[column])
+
+            X = feature_df.fillna(0.0).astype(float).values
+            if X.shape[1] < 30:
+                padding = np.zeros((X.shape[0], 30 - X.shape[1]))
+                X = np.hstack([X, padding])
+            X = X[:, :30]
+            X_input = X
+
+        # Path B: IEEE-style wide model input (LightGBM from notebook)
         else:
-            feature_cols = [col for col in df.columns if str(col).strip().lower() not in excluded_columns]
+            model_feature_names = list(getattr(model, "feature_name_", []) or [])
+            if not model_feature_names:
+                n_features = int(getattr(model, "n_features_in_", 30))
+                feature_cols = [col for col in df.columns if _normalize_col(col) not in {"id", "class", "label", "isfraud", "isfraud", "fraud", "target", "actual", "transactionid"}]
+                feature_cols = feature_cols[:n_features]
+                feature_df = df[feature_cols].copy()
+                for column in feature_df.columns:
+                    feature_df[column] = _encode_series_to_numeric(feature_df[column])
+                X = feature_df.fillna(-999.0).astype(float).values
+                if X.shape[1] < n_features:
+                    padding = np.full((X.shape[0], n_features - X.shape[1]), -999.0)
+                    X = np.hstack([X, padding])
+                X = X[:, :n_features]
+                X_input = X
+            else:
+                aligned_data: dict[str, Any] = {}
+                for feature_name in model_feature_names:
+                    if feature_name in df.columns:
+                        aligned_data[feature_name] = _encode_series_to_numeric(df[feature_name])
+                    else:
+                        aligned_data[feature_name] = pd.Series(-999.0, index=df.index)
 
-        if not feature_cols:
-            feature_cols = list(df.columns)[:30]
+                aligned_df = pd.DataFrame(aligned_data, index=df.index)
 
-        feature_df = df[feature_cols].copy()
-        for column in feature_df.columns:
-            feature_df[column] = pd.to_numeric(feature_df[column], errors="coerce")
-
-        X = feature_df.fillna(0.0).astype(float).values
-        if X.shape[1] < 30:
-            padding = np.zeros((X.shape[0], 30 - X.shape[1]))
-            X = np.hstack([X, padding])
-        X = X[:, :30]
+                # Keep feature names so LightGBM does not warn about invalid feature names.
+                X_input = aligned_df.fillna(-999.0).astype(float)
         
         if hasattr(model, "predict_proba"):
-            prob_fraud_raw = model.predict_proba(X)[:, 1].astype(float)
+            prob_fraud_raw = np.asarray(model.predict_proba(X_input)[:, 1], dtype=float)
             predictions = (prob_fraud_raw >= threshold).astype(int)
             prob_fraud_for_confidence = self._temperature_scale_probabilities(
                 prob_fraud_raw,
                 self._CREDIT_CARD_CONFIDENCE_TEMPERATURE,
             )
         else:
-            predictions = model.predict(X)
+            predictions = np.asarray(model.predict(X_input), dtype=int)
             prob_fraud_raw = predictions.astype(float)
             prob_fraud_for_confidence = prob_fraud_raw
         

@@ -208,9 +208,12 @@ function UploadPage() {
 
   const availableTabs = useMemo(() => {
     const tabs: Array<{ key: VisualizationTab; label: string }> = [];
-    if (result?.metrics) tabs.push({ key: 'metrics', label: 'Metrics' });
+    const hasPredictionRows = (result?.prediction_frame_total_rows ?? result?.prediction_frame?.length ?? 0) > 0;
+    const shouldShowEvalPlaceholders = result?.task_type === 'credit_card' && hasPredictionRows;
+
+    if (result?.metrics || shouldShowEvalPlaceholders) tabs.push({ key: 'metrics', label: 'Metrics' });
     if (result?.bar_chart) tabs.push({ key: 'distribution', label: 'Distribution' });
-    if (result?.confusion_matrix) tabs.push({ key: 'confusion', label: 'Confusion Matrix' });
+    if (result?.confusion_matrix || shouldShowEvalPlaceholders) tabs.push({ key: 'confusion', label: 'Confusion Matrix' });
     if (result?.prediction_frame && result.prediction_frame.length > 0) tabs.push({ key: 'frame', label: 'Prediction Frame' });
     return tabs;
   }, [result]);
@@ -234,10 +237,10 @@ function UploadPage() {
   const filteredPredictionFrame = useMemo(() => {
     const rows = result?.prediction_frame || [];
     if (predictionFilter === 'correct') {
-      return rows.filter((row) => row.is_correct);
+      return rows.filter((row) => row.Actual !== 'Unknown' && row.is_correct);
     }
     if (predictionFilter === 'incorrect') {
-      return rows.filter((row) => !row.is_correct);
+      return rows.filter((row) => row.Actual !== 'Unknown' && !row.is_correct);
     }
     return rows;
   }, [result?.prediction_frame, predictionFilter]);
@@ -380,6 +383,18 @@ function UploadPage() {
                   <p className="text-xs text-text-muted uppercase tracking-wide">Elapsed Time</p>
                   <p className="font-semibold text-text mt-1">{formatSeconds(totalAnalysisTimeSeconds ?? elapsedTimeSeconds)}</p>
                 </div>
+                {typeof result.labeled_rows === 'number' && (
+                  <div className="p-4 rounded-xl bg-background border border-sky-100">
+                    <p className="text-xs text-text-muted uppercase tracking-wide">Labeled Rows</p>
+                    <p className="font-semibold text-text mt-1">{result.labeled_rows}</p>
+                  </div>
+                )}
+                {result.label_column_used && (
+                  <div className="p-4 rounded-xl bg-background border border-sky-100">
+                    <p className="text-xs text-text-muted uppercase tracking-wide">Label Column</p>
+                    <p className="font-semibold text-text mt-1">{result.label_column_used}</p>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -404,8 +419,18 @@ function UploadPage() {
                   </div>
                 </div>
 
-                {activeTab === 'metrics' && result.metrics && (
-                  <ModelMetrics metrics={result.metrics} />
+                {activeTab === 'metrics' && (
+                  result.metrics ? (
+                    <ModelMetrics metrics={result.metrics} />
+                  ) : (
+                    <div className="rounded-xl border border-sky-100 bg-background p-5 text-sm text-text-muted">
+                      <p className="font-semibold text-text">Metrics Unavailable</p>
+                      <p className="mt-1">
+                        This file does not include enough valid ground-truth labels for evaluation metrics.
+                      </p>
+                      {result.message && <p className="mt-2">{result.message}</p>}
+                    </div>
+                  )
                 )}
 
                 {activeTab === 'distribution' && result.bar_chart && (
@@ -421,33 +446,43 @@ function UploadPage() {
                   </div>
                 )}
 
-                {activeTab === 'confusion' && result.confusion_matrix && (
-                  <div>
-                    <h2 className="text-xl font-bold text-text mb-4">Confusion Matrix</h2>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm border border-sky-100 rounded-xl overflow-hidden">
-                        <thead className="bg-background">
-                          <tr>
-                            <th className="px-4 py-3 text-left font-semibold text-text">Actual \ Predicted</th>
-                            <th className="px-4 py-3 text-left font-semibold text-text">Legitimate</th>
-                            <th className="px-4 py-3 text-left font-semibold text-text">Fraud</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <tr className="border-t border-sky-100">
-                            <td className="px-4 py-3 font-medium text-text">Legitimate</td>
-                            <td className="px-4 py-3 text-text">{result.confusion_matrix.matrix[0]?.[0] ?? 0}</td>
-                            <td className="px-4 py-3 text-text">{result.confusion_matrix.matrix[0]?.[1] ?? 0}</td>
-                          </tr>
-                          <tr className="border-t border-sky-100">
-                            <td className="px-4 py-3 font-medium text-text">Fraud</td>
-                            <td className="px-4 py-3 text-text">{result.confusion_matrix.matrix[1]?.[0] ?? 0}</td>
-                            <td className="px-4 py-3 text-text">{result.confusion_matrix.matrix[1]?.[1] ?? 0}</td>
-                          </tr>
-                        </tbody>
-                      </table>
+                {activeTab === 'confusion' && (
+                  result.confusion_matrix ? (
+                    <div>
+                      <h2 className="text-xl font-bold text-text mb-4">Confusion Matrix</h2>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm border border-sky-100 rounded-xl overflow-hidden">
+                          <thead className="bg-background">
+                            <tr>
+                              <th className="px-4 py-3 text-left font-semibold text-text">Actual \ Predicted</th>
+                              <th className="px-4 py-3 text-left font-semibold text-text">Legitimate</th>
+                              <th className="px-4 py-3 text-left font-semibold text-text">Fraud</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr className="border-t border-sky-100">
+                              <td className="px-4 py-3 font-medium text-text">Legitimate</td>
+                              <td className="px-4 py-3 text-text">{result.confusion_matrix.matrix[0]?.[0] ?? 0}</td>
+                              <td className="px-4 py-3 text-text">{result.confusion_matrix.matrix[0]?.[1] ?? 0}</td>
+                            </tr>
+                            <tr className="border-t border-sky-100">
+                              <td className="px-4 py-3 font-medium text-text">Fraud</td>
+                              <td className="px-4 py-3 text-text">{result.confusion_matrix.matrix[1]?.[0] ?? 0}</td>
+                              <td className="px-4 py-3 text-text">{result.confusion_matrix.matrix[1]?.[1] ?? 0}</td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="rounded-xl border border-sky-100 bg-background p-5 text-sm text-text-muted">
+                      <p className="font-semibold text-text">Confusion Matrix Unavailable</p>
+                      <p className="mt-1">
+                        Ground-truth labels were not found in this uploaded file, so confusion matrix cannot be computed.
+                      </p>
+                      {result.message && <p className="mt-2">{result.message}</p>}
+                    </div>
+                  )
                 )}
 
                 {activeTab === 'frame' && result.prediction_frame && result.prediction_frame.length > 0 && (
@@ -504,7 +539,7 @@ function UploadPage() {
                               <td className="px-4 py-3 text-text max-w-72 truncate" title={formatDisplayUrl(row.URL)}>{formatDisplayUrl(row.URL)}</td>
                               <td className="px-4 py-3 text-text">{row.Predict}</td>
                               <td className="px-4 py-3 text-text">{row.Actual}</td>
-                              <td className="px-4 py-3 text-text">{row.is_correct ? 'Yes' : 'No'}</td>
+                              <td className="px-4 py-3 text-text">{row.Actual === 'Unknown' ? 'N/A' : (row.is_correct ? 'Yes' : 'No')}</td>
                               <td className="px-4 py-3 text-text">{(row.confidence_score * 100).toFixed(2)}%</td>
                             </tr>
                           ))}
