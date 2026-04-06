@@ -67,3 +67,12 @@ export function ButtonSpinner({ label = 'Loading' }: ButtonSpinnerProps) {
     </>
   );
 }
+
+export function InlineLoader({ text = 'Processing' }: { text?: string }) {
+  return (
+    <div className="inline-flex items-center gap-2 text-sm text-text-muted">
+      <div className="w-3 h-3 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+      <span>{text}</span>
+    </div>
+  );
+}
