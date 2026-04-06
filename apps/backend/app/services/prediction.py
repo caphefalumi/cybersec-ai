@@ -1072,6 +1072,88 @@ class PredictionService:
             "model_used": "distilbert",
         }
 
+    def predict_distilbert_text_csv_batch(
+        self,
+        texts: list[str],
+        source_type: Literal["email", "sms"] = "email",
+        batch_size: int = _DISTILBERT_BATCH_SIZE,
+    ) -> Dict[str, Any]:
+        """Run batched DistilBERT inference for text inputs aligned with notebook preprocessing."""
+        if not texts:
+            return {
+                "predictions": [],
+                "labels": [],
+                "confidence_scores": [],
+                "prob_fraud_scores": [],
+                "prob_legitimate_scores": [],
+                "uncertain_flags": [],
+                "model_used": "distilbert",
+            }
+
+        if not TRANSFORMERS_AVAILABLE:
+            raise RuntimeError("DistilBERT model requires transformers library. Please install it.")
+
+        if self._distilbert_tokenizer is None or self._distilbert_model is None or self._distilbert_device is None:
+            self._load_distilbert_assets()
+
+        if self._distilbert_tokenizer is None or self._distilbert_model is None or self._distilbert_device is None:
+            raise RuntimeError(f"DistilBERT assets are not available in {self._distilbert_model_dir}")
+
+        normalized_texts = [clean_text_notebook_style(str(text)) for text in texts]
+
+        predictions: list[int] = []
+        labels: list[str] = []
+        confidence_scores: list[float] = []
+        prob_fraud_scores: list[float] = []
+        prob_legitimate_scores: list[float] = []
+
+        with torch.no_grad():
+            for start_idx in range(0, len(normalized_texts), batch_size):
+                batch_texts = normalized_texts[start_idx:start_idx + batch_size]
+                inputs = self._distilbert_tokenizer(
+                    batch_texts,
+                    padding="max_length",
+                    truncation=True,
+                    max_length=self._DISTILBERT_MAX_LENGTH,
+                    return_tensors="pt",
+                )
+                inputs = {key: val.to(self._distilbert_device) for key, val in inputs.items()}
+                outputs = self._distilbert_model(**inputs)
+                logits = outputs.logits
+                probs = torch.softmax(logits, dim=-1)
+
+                batch_argmax = torch.argmax(logits, dim=-1).detach().cpu().numpy()
+                # Notebook labels: 0 = Legitimate, 1 = Fraud.
+                batch_predictions = batch_argmax.astype(int)
+
+                probs_np = probs.detach().cpu().numpy()
+                batch_prob_legitimate = probs_np[:, 0]
+                batch_prob_fraud = probs_np[:, 1]
+
+                for idx, prediction in enumerate(batch_predictions):
+                    prediction_int = int(prediction)
+                    prob_legitimate = float(batch_prob_legitimate[idx])
+                    prob_fraud = float(batch_prob_fraud[idx])
+                    confidence = prob_fraud if prediction_int == 1 else prob_legitimate
+
+                    predictions.append(prediction_int)
+                    labels.append("Fraud" if prediction_int == 1 else "Legitimate")
+                    confidence_scores.append(round(confidence, 6))
+                    prob_fraud_scores.append(round(prob_fraud, 6))
+                    prob_legitimate_scores.append(round(prob_legitimate, 6))
+
+        uncertain_flags = [bool(max(fraud, legit) < 0.6) for fraud, legit in zip(prob_fraud_scores, prob_legitimate_scores)]
+
+        return {
+            "predictions": predictions,
+            "labels": labels,
+            "confidence_scores": confidence_scores,
+            "prob_fraud_scores": prob_fraud_scores,
+            "prob_legitimate_scores": prob_legitimate_scores,
+            "uncertain_flags": uncertain_flags,
+            "model_used": f"distilbert_{source_type}",
+        }
+
     def _load_phishing_url_csv_tree_model(self, model_type: str, schema_variant: str):
         model_candidates = {
             "phishdataset_raw": {
@@ -1502,6 +1584,12 @@ class PredictionService:
 
         normalized_texts = [str(text) for text in texts]
 
+        if model_type == "distilbert":
+            return self.predict_distilbert_text_csv_batch(
+                normalized_texts,
+                source_type="email",
+            )
+
         try:
             email_bundle = self.registry.load_model("email")
         except FileNotFoundError:
@@ -1542,6 +1630,20 @@ class PredictionService:
             "uncertain_flags": uncertain_flags,
             "model_used": "email" if model_type in {"tfidf", "random_forest", "distilbert"} else model_type,
         }
+
+    def predict_sms_csv_batch(self, texts: list[str], model_type: str = "distilbert") -> Dict[str, Any]:
+        """Run phishing-SMS inference for a batch of texts."""
+        if model_type != "distilbert":
+            raise ValueError(
+                "Unsupported model_type for phishing_sms CSV inference. "
+                "Only distilbert is currently available."
+            )
+
+        normalized_texts = [str(text) for text in texts]
+        return self.predict_distilbert_text_csv_batch(
+            normalized_texts,
+            source_type="sms",
+        )
 
 
 _service: Optional[PredictionService] = None
