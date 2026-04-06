@@ -48,15 +48,19 @@ app.options('*', (c) => {
 app.get('/health', (c) => {
   return c.json({
     status: 'healthy',
-    service: 'history-worker',
+    service: 'cybersecurity-worker',
+    version: '2.0.0',
     timestamp: new Date().toISOString(),
   });
 });
 
-// ── Profile Picture Endpoints ─────────────────────────────────────────────────────
+// ── Constants ───────────────────────────────────────────────────────────────────────
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const MAX_SIZE = 2 * 1024 * 1024;
+const MAX_PREDICTIONS = 100;
+
+// ── Profile Picture Endpoints ─────────────────────────────────────────────────────
 
 app.post('/api/profile/avatar', async (c) => {
   try {
