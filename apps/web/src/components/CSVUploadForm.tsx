@@ -49,8 +49,6 @@ const MODEL_OPTIONS_BY_TASK: Record<TaskType, ModelOption[]> = {
     { value: 'distilbert', label: 'DistilBERT' },
   ],
   phishing_sms: [
-    { value: 'electra_small_discriminator', label: 'Electra Small Discriminator' },
-    { value: 'tinybert', label: 'TinyBERT' },
     { value: 'distilbert', label: 'DistilBERT' },
   ],
 };
@@ -169,6 +167,13 @@ const CSVUploadForm: React.FC<Props> = ({ onSuccess, onError }) => {
 
       {isDistilBertSelected && (
         <>
+          <div className="p-4 bg-sky-50 border border-sky-200 rounded-xl">
+            <p className="text-xs font-semibold text-sky-600 uppercase tracking-wide">Background Detection</p>
+            <p className="text-sm text-sky-900 mt-1">
+              DistilBERT CSV jobs run asynchronously and show live polling progress after upload.
+            </p>
+          </div>
+
           <div>
             <label htmlFor="rows-to-predict" className="block text-sm font-semibold text-text mb-2">
               Rows to Predict
