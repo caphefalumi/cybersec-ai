@@ -214,3 +214,16 @@ export interface PaginationInfo {
   total: number;
   has_more: boolean;
 }
+
+export function formatConfidence(score: number): string {
+  return `${(score * 100).toFixed(1)}%`;
+}
+
+export function getRiskColor(level: string): string {
+  switch (level) {
+    case 'high': return 'text-red-600';
+    case 'medium': return 'text-yellow-600';
+    case 'low': return 'text-green-600';
+    default: return 'text-gray-600';
+  }
+}
