@@ -39,13 +39,11 @@ apps/worker/.dev.vars        # local secrets — never commit
 
 *.bin
 models/
-# Unignore DistilBERT assets in backend models
 !apps/
 !apps/backend/
 !apps/backend/app/
 !apps/backend/app/models/
 !apps/backend/app/models/distilBERT_assets/
-!apps/backend/app/models/distilBERT_assets/**
 apps/backend/app/models/distilBERT_assets/llm-experiment_load.ipynb
 # Allow model artifact files with .pkl extension to be tracked while keeping other
 # files/folders in `models/` ignored. This negation must come after the directory
@@ -72,4 +70,7 @@ desktop.ini
 .idea/
 *.swp
 *.swo
-.ipynb_checkpoints/
+ .ipynb_checkpoints/
+
+.vercel
+apps/backend/tests/*.py

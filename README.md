@@ -200,13 +200,6 @@ Runs at `http://localhost:5173`. API calls are proxied to `http://localhost:8000
 ```bash
 cd apps/backend
 
-# Install dependencies (uses uv)
-make install
-
-# Run development server
-make dev
-
-# Or use uv directly
 uv sync
 uv run uvicorn app.main:app --reload --port 3000
 ```
