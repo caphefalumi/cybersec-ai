@@ -3,7 +3,7 @@ import type { PredictionResult, UploadResponse, ChatMessage } from '../types';
 
 const DEFAULT_API_TIMEOUT_MS = 120000;
 const UPLOAD_REQUEST_TIMEOUT_MS = 900000;
-const UPLOAD_JOB_STATUS_TIMEOUT_MS = 180000;
+const UPLOAD_JOB_STATUS_TIMEOUT_MS = 15000;
 const UPLOAD_JOB_RESULT_TIMEOUT_MS = 900000;
 
 export const api: AxiosInstance = axios.create({
@@ -91,6 +91,7 @@ export interface UploadJobStatusResponse {
 export const getUploadJobStatus = async (jobId: string): Promise<UploadJobStatusResponse> => {
   const response = await api.get(`/api/upload/jobs/${jobId}`, {
     timeout: UPLOAD_JOB_STATUS_TIMEOUT_MS,
+    params: { _ts: Date.now() },
   });
   return response.data;
 };

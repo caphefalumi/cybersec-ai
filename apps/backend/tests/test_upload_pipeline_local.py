@@ -1,0 +1,378 @@
+from io import BytesIO
+import time
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+
+def test_csv_upload_async_echo_pipeline_local() -> None:
+    client = TestClient(app)
+
+    csv_content = "id,amount,label\n1,10.5,0\n2,33.2,1\n3,0.5,0\n"
+    files = {
+        "file": ("local-pipeline.csv", BytesIO(csv_content.encode("utf-8")), "text/csv")
+    }
+    data = {
+        "task_type": "credit_card",
+        "model_type": "xgboost",
+        "rows_to_predict": "all",
+    }
+
+    upload_response = client.post("/api/upload", data=data, files=files)
+    assert upload_response.status_code == 202
+
+    payload = upload_response.json()
+    assert payload["status"] == "queued"
+    assert payload["job_id"]
+
+    job_id = payload["job_id"]
+
+    status_payload = None
+    for _ in range(20):
+        status_response = client.get(f"/api/upload/jobs/{job_id}")
+        assert status_response.status_code == 200
+        status_payload = status_response.json()
+
+        if status_payload["status"] in {"completed", "failed"}:
+            break
+        time.sleep(0.1)
+
+    assert status_payload is not None
+    assert status_payload["status"] == "completed", status_payload
+
+    result_response = client.get(f"/api/upload/jobs/{job_id}/result")
+    assert result_response.status_code == 200
+
+    result_payload = result_response.json()
+    assert result_payload["status"] == "success"
+    assert result_payload["mode"] == "task_specific_prediction"
+
+    assert result_payload["column_names"] == ["id", "amount", "label"]
+    assert result_payload["rows_available"] == 3
+    assert result_payload["rows_predicted"] == 3
+
+    assert "metrics" in result_payload
+    assert "confusion_matrix" in result_payload
+    assert result_payload["confusion_matrix"]["labels"] == ["Legitimate", "Fraud"]
+
+    assert result_payload["prediction_frame_total_rows"] == 3
+    assert len(result_payload["prediction_frame"]) == 3
+
+
+def test_csv_upload_async_phishing_url_random_forest_pipeline_local() -> None:
+    client = TestClient(app)
+
+    csv_content = "\n".join([
+        "URLs,Labels",
+        "https://www.google.com,0",
+        "https://www.wikipedia.org,0",
+        "http://secure-login-paypal.verify-account.example.com/signin,1",
+        "http://bank-update-confirm.example.net/reset?token=abc123,1",
+    ])
+    files = {
+        "file": ("phishing-url.csv", BytesIO(csv_content.encode("utf-8")), "text/csv")
+    }
+    data = {
+        "task_type": "phishing_url",
+        "model_type": "random_forest",
+        "rows_to_predict": "all",
+    }
+
+    upload_response = client.post("/api/upload", data=data, files=files)
+    assert upload_response.status_code == 202
+
+    payload = upload_response.json()
+    assert payload["status"] == "queued"
+    assert payload["job_id"]
+
+    job_id = payload["job_id"]
+
+    status_payload = None
+    for _ in range(40):
+        status_response = client.get(f"/api/upload/jobs/{job_id}")
+        assert status_response.status_code == 200
+        status_payload = status_response.json()
+
+        if status_payload["status"] in {"completed", "failed"}:
+            break
+        time.sleep(0.1)
+
+    assert status_payload is not None
+    assert status_payload["status"] == "completed", status_payload
+
+    result_response = client.get(f"/api/upload/jobs/{job_id}/result")
+    assert result_response.status_code == 200
+
+    result_payload = result_response.json()
+    assert result_payload["status"] == "success"
+    assert result_payload["mode"] == "task_specific_prediction"
+    assert result_payload["task_type"] == "phishing_url"
+    assert result_payload["model_type"] == "random_forest"
+    assert result_payload["rows_available"] == 4
+    assert result_payload["rows_predicted"] == 4
+
+    assert "metrics" in result_payload
+    assert set(result_payload["metrics"].keys()) == {"accuracy", "precision", "recall", "f1_score", "auc_score"}
+
+    assert "confusion_matrix" in result_payload
+    assert result_payload["confusion_matrix"]["labels"] == ["Legitimate", "Fraud"]
+
+    assert "prediction_frame" in result_payload
+    assert len(result_payload["prediction_frame"]) == 4
+
+
+def test_csv_upload_async_phishing_email_pipeline_local() -> None:
+    client = TestClient(app)
+
+    csv_content = "\n".join([
+        "Email Text,Email Type",
+        '"Dear user, your account has been suspended. Click verify now.",phishing',
+        '"Team update: sprint review moved to Friday 2pm.",legitimate',
+        '"Security notice: verify password to avoid lock.",phishing',
+        '"Lunch menu this week is published on the intranet.",legitimate',
+    ])
+    files = {
+        "file": ("phishing-email.csv", BytesIO(csv_content.encode("utf-8")), "text/csv")
+    }
+    data = {
+        "task_type": "phishing_email",
+        "model_type": "tfidf",
+        "rows_to_predict": "all",
+    }
+
+    upload_response = client.post("/api/upload", data=data, files=files)
+    assert upload_response.status_code == 202
+
+    payload = upload_response.json()
+    assert payload["status"] == "queued"
+    assert payload["job_id"]
+
+    job_id = payload["job_id"]
+
+    status_payload = None
+    for _ in range(40):
+        status_response = client.get(f"/api/upload/jobs/{job_id}")
+        assert status_response.status_code == 200
+        status_payload = status_response.json()
+
+        if status_payload["status"] in {"completed", "failed"}:
+            break
+        time.sleep(0.1)
+
+    assert status_payload is not None
+    assert status_payload["status"] == "completed", status_payload
+
+    result_response = client.get(f"/api/upload/jobs/{job_id}/result")
+    assert result_response.status_code == 200
+
+    result_payload = result_response.json()
+    assert result_payload["status"] == "success"
+    assert result_payload["mode"] == "task_specific_prediction"
+    assert result_payload["task_type"] == "phishing_email"
+    assert result_payload["model_type"] == "tfidf"
+    assert result_payload["rows_available"] == 4
+    assert result_payload["rows_predicted"] == 4
+
+    assert "metrics" in result_payload
+    assert set(result_payload["metrics"].keys()) == {"accuracy", "precision", "recall", "f1_score", "auc_score"}
+
+    assert "confusion_matrix" in result_payload
+    assert result_payload["confusion_matrix"]["labels"] == ["Legitimate", "Fraud"]
+
+    assert "prediction_frame" in result_payload
+    assert len(result_payload["prediction_frame"]) == 4
+
+
+def test_csv_upload_async_phishing_email_distilbert_pipeline_local() -> None:
+    client = TestClient(app)
+
+    csv_content = "\n".join([
+        "Email Text,Email Type",
+        '"Dear user, verify your account immediately.",phishing',
+        '"Weekly report has been shared in the workspace.",legitimate',
+        '"Your mailbox will be suspended unless you confirm now.",phishing',
+        '"Reminder: team standup at 9 AM tomorrow.",legitimate',
+    ])
+    files = {
+        "file": ("phishing-email-distilbert.csv", BytesIO(csv_content.encode("utf-8")), "text/csv")
+    }
+    data = {
+        "task_type": "phishing_email",
+        "model_type": "distilbert",
+        "rows_to_predict": "all",
+    }
+
+    class _FakeEmailDistilBertService:
+        def predict_email_csv_batch(self, texts: list[str], model_type: str = "tfidf"):
+            assert model_type == "distilbert"
+
+            predictions = [
+                1 if any(keyword in text.lower() for keyword in ["verify", "suspended", "confirm", "account"]) else 0
+                for text in texts
+            ]
+            prob_fraud_scores = [0.9 if pred == 1 else 0.1 for pred in predictions]
+            prob_legitimate_scores = [1.0 - score for score in prob_fraud_scores]
+            confidence_scores = [max(fraud, legit) for fraud, legit in zip(prob_fraud_scores, prob_legitimate_scores)]
+
+            return {
+                "predictions": predictions,
+                "labels": ["Fraud" if pred == 1 else "Legitimate" for pred in predictions],
+                "confidence_scores": confidence_scores,
+                "prob_fraud_scores": prob_fraud_scores,
+                "prob_legitimate_scores": prob_legitimate_scores,
+                "uncertain_flags": [False for _ in predictions],
+                "model_used": "distilbert_email",
+            }
+
+    with patch("app.services.prediction.get_prediction_service", return_value=_FakeEmailDistilBertService()):
+        upload_response = client.post("/api/upload", data=data, files=files)
+        assert upload_response.status_code == 202
+
+        payload = upload_response.json()
+        assert payload["status"] == "queued"
+        assert payload["job_id"]
+
+        job_id = payload["job_id"]
+
+        status_payload = None
+        for _ in range(40):
+            status_response = client.get(f"/api/upload/jobs/{job_id}")
+            assert status_response.status_code == 200
+            status_payload = status_response.json()
+
+            if status_payload["status"] in {"completed", "failed"}:
+                break
+            time.sleep(0.1)
+
+        assert status_payload is not None
+        assert status_payload["status"] == "completed", status_payload
+
+        result_response = client.get(f"/api/upload/jobs/{job_id}/result")
+        assert result_response.status_code == 200
+
+        result_payload = result_response.json()
+        assert result_payload["status"] == "success"
+        assert result_payload["mode"] == "task_specific_prediction"
+        assert result_payload["task_type"] == "phishing_email"
+        assert result_payload["model_type"] == "distilbert"
+        assert result_payload["rows_available"] == 4
+        assert result_payload["rows_predicted"] == 4
+
+        assert "metrics" in result_payload
+        assert set(result_payload["metrics"].keys()) == {"accuracy", "precision", "recall", "f1_score", "auc_score"}
+
+        assert "confusion_matrix" in result_payload
+        assert result_payload["confusion_matrix"]["labels"] == ["Legitimate", "Fraud"]
+
+        assert "prediction_frame" in result_payload
+        assert len(result_payload["prediction_frame"]) == 4
+
+
+def test_csv_upload_async_phishing_sms_distilbert_pipeline_local() -> None:
+    client = TestClient(app)
+
+    csv_content = "\n".join([
+        "Message,Type",
+        '"Hey, are we still meeting at 6pm?",ham',
+        '"URGENT: verify your bank account immediately",spam',
+        '"Security alert: confirm OTP to avoid account block",smishing',
+        '"Lunch order closes in 15 minutes",ham',
+    ])
+    files = {
+        "file": ("phishing-sms-distilbert.csv", BytesIO(csv_content.encode("utf-8")), "text/csv")
+    }
+    data = {
+        "task_type": "phishing_sms",
+        "model_type": "distilbert",
+        "rows_to_predict": "all",
+    }
+
+    class _FakeSmsDistilBertService:
+        def predict_sms_csv_batch(self, texts: list[str], model_type: str = "distilbert"):
+            assert model_type == "distilbert"
+
+            predictions = [
+                1 if any(keyword in text.lower() for keyword in ["verify", "confirm", "urgent", "bank", "otp"]) else 0
+                for text in texts
+            ]
+            prob_fraud_scores = [0.88 if pred == 1 else 0.12 for pred in predictions]
+            prob_legitimate_scores = [1.0 - score for score in prob_fraud_scores]
+            confidence_scores = [max(fraud, legit) for fraud, legit in zip(prob_fraud_scores, prob_legitimate_scores)]
+
+            return {
+                "predictions": predictions,
+                "labels": ["Fraud" if pred == 1 else "Legitimate" for pred in predictions],
+                "confidence_scores": confidence_scores,
+                "prob_fraud_scores": prob_fraud_scores,
+                "prob_legitimate_scores": prob_legitimate_scores,
+                "uncertain_flags": [False for _ in predictions],
+                "model_used": "distilbert_sms",
+            }
+
+    with patch("app.services.prediction.get_prediction_service", return_value=_FakeSmsDistilBertService()):
+        upload_response = client.post("/api/upload", data=data, files=files)
+        assert upload_response.status_code == 202
+
+        payload = upload_response.json()
+        assert payload["status"] == "queued"
+        assert payload["job_id"]
+
+        job_id = payload["job_id"]
+
+        status_payload = None
+        for _ in range(40):
+            status_response = client.get(f"/api/upload/jobs/{job_id}")
+            assert status_response.status_code == 200
+            status_payload = status_response.json()
+
+            if status_payload["status"] in {"completed", "failed"}:
+                break
+            time.sleep(0.1)
+
+        assert status_payload is not None
+        assert status_payload["status"] == "completed", status_payload
+
+        result_response = client.get(f"/api/upload/jobs/{job_id}/result")
+        assert result_response.status_code == 200
+
+        result_payload = result_response.json()
+        assert result_payload["status"] == "success"
+        assert result_payload["mode"] == "task_specific_prediction"
+        assert result_payload["task_type"] == "phishing_sms"
+        assert result_payload["model_type"] == "distilbert"
+        assert result_payload["rows_available"] == 4
+        assert result_payload["rows_predicted"] == 4
+        assert result_payload["label_column_used"] == "Type"
+
+        assert "metrics" in result_payload
+        assert set(result_payload["metrics"].keys()) == {"accuracy", "precision", "recall", "f1_score", "auc_score"}
+
+        assert "confusion_matrix" in result_payload
+        assert result_payload["confusion_matrix"]["labels"] == ["Legitimate", "Fraud"]
+
+        assert "prediction_frame" in result_payload
+        assert len(result_payload["prediction_frame"]) == 4
+
+
+def test_csv_upload_phishing_sms_rejects_unsupported_model_type() -> None:
+    client = TestClient(app)
+
+    csv_content = "TEXT,LABEL\nhello world,ham\n"
+    files = {
+        "file": ("sms-invalid-model.csv", BytesIO(csv_content.encode("utf-8")), "text/csv")
+    }
+    data = {
+        "task_type": "phishing_sms",
+        "model_type": "tinybert",
+        "rows_to_predict": "all",
+    }
+
+    upload_response = client.post("/api/upload", data=data, files=files)
+    assert upload_response.status_code == 422
+
+    payload = upload_response.json()
+    assert payload["error"] == "Invalid model_type for selected task_type"
+    assert payload["task_type"] == "phishing_sms"
+    assert payload["allowed_model_types"] == ["distilbert"]

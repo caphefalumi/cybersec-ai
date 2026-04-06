@@ -6,9 +6,10 @@ import csv
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
+from threading import Thread
 from typing import Any
 
-from fastapi import BackgroundTasks, Request
+from fastapi import Request
 from fastapi.responses import JSONResponse
 
 logger = logging.getLogger(__name__)
@@ -17,7 +18,7 @@ ALLOWED_MODELS_BY_TASK = {
     "credit_card": {"knn", "xgboost"},
     "phishing_url": {"random_forest", "xgboost", "distilbert"},
     "phishing_email": {"random_forest", "tfidf", "distilbert"},
-    "phishing_sms": {"distilbert"},
+    "phishing_sms": {"electra_small_discriminator", "tinybert", "distilbert"},
 }
 
 URL_LABEL_CANDIDATES = ["label", "Label", "Labels", "CLASS_LABEL", "Class", "Result", "is_phishing", "Actual"]
@@ -55,7 +56,7 @@ MAX_UPLOAD_SIZE_BYTES = 700 * 1024 * 1024
 MAX_DISTILBERT_URL_ROWS = 300000
 MAX_RESPONSE_TABLE_ROWS = 10000
 CSV_CHUNK_SIZE = 10000
-DISTILBERT_URL_CHUNK_SIZE = 500
+DISTILBERT_CHUNK_SIZE = 1000  # Smaller chunks for more frequent progress updates every 1000 rows
 ROWS_TO_PREDICT_OPTIONS: dict[str, int | None] = {
     "5000": 5000,
     "10000": 10000,
@@ -561,7 +562,12 @@ def _create_job(
     file_size_bytes: int | None,
     rows_to_predict_requested: str,
     rows_to_predict_limit: int | None,
+    rows_available: int = 0,
 ) -> None:
+    rows_total = min(rows_available, rows_to_predict_limit) if rows_to_predict_limit is not None else rows_available
+    # Calculate initial batches_total (will be recalculated by model builder with correct chunk size)
+    batches_total = max(1, (rows_total + CSV_CHUNK_SIZE - 1) // CSV_CHUNK_SIZE) if rows_total > 0 else 0
+    
     with UPLOAD_JOBS_LOCK:
         UPLOAD_JOBS[job_id] = {
             "job_id": job_id,
@@ -575,10 +581,10 @@ def _create_job(
             "created_at": _utc_now_iso(),
             "updated_at": _utc_now_iso(),
             "progress": {
-                "rows_total": None,
-                "rows_available": None,
+                "rows_total": rows_total,
+                "rows_available": rows_available,
                 "rows_processed": 0,
-                "batches_total": None,
+                "batches_total": batches_total,
                 "batches_processed": 0,
             },
             "error": None,
@@ -644,7 +650,7 @@ def _build_url_distilbert_async_result(
         )
 
     # Use smaller chunking for DistilBERT URL jobs so polling progress is visible on medium datasets.
-    chunk_size = DISTILBERT_URL_CHUNK_SIZE
+    chunk_size = DISTILBERT_CHUNK_SIZE
     batches_total = (rows_total + chunk_size - 1) // chunk_size if rows_total > 0 else 0
     _update_job(
         job_id,
@@ -1503,8 +1509,17 @@ def _build_email_async_result(
 
     rows_available = _count_csv_rows(file_path)
     rows_total = min(rows_available, rows_to_predict_limit) if rows_to_predict_limit is not None else rows_available
-    chunk_size = DISTILBERT_URL_CHUNK_SIZE if model_type == "distilbert" else CSV_CHUNK_SIZE
+    chunk_size = DISTILBERT_CHUNK_SIZE if model_type == "distilbert" else CSV_CHUNK_SIZE
     batches_total = (rows_total + chunk_size - 1) // chunk_size if rows_total > 0 else 0
+
+    logger.info(
+        "Email async result builder started | job_id=%s | rows_total=%d | rows_available=%d | chunk_size=%d | batches_total=%d",
+        job_id,
+        rows_total,
+        rows_available,
+        chunk_size,
+        batches_total,
+    )
 
     _update_job(
         job_id,
@@ -1541,6 +1556,15 @@ def _build_email_async_result(
 
         if len(chunk) > remaining_rows:
             chunk = chunk.iloc[:remaining_rows].copy()
+
+        # Log start of batch processing
+        logger.info(
+            "Processing email batch %d/%d | rows: %d-%d",
+            batch_index,
+            batches_total,
+            total_count,
+            total_count + len(chunk),
+        )
 
         texts = [str(value) for value in chunk[text_column].fillna("").tolist()]
         inference_result = service.predict_email_csv_batch(texts, model_type=model_type)
@@ -1603,6 +1627,14 @@ def _build_email_async_result(
         total_count += batch_rows
         row_offset += batch_rows
 
+        logger.info(
+            "Email job progress update | job_id=%s | batch %d/%d | rows_processed=%d | rows_total=%d",
+            job_id,
+            batch_index,
+            batches_total,
+            total_count,
+            rows_total,
+        )
         _update_job(
             job_id,
             progress={
@@ -1709,7 +1741,7 @@ def _build_sms_async_result(
 
     rows_available = _count_csv_rows(file_path)
     rows_total = min(rows_available, rows_to_predict_limit) if rows_to_predict_limit is not None else rows_available
-    chunk_size = DISTILBERT_URL_CHUNK_SIZE
+    chunk_size = DISTILBERT_CHUNK_SIZE
     batches_total = (rows_total + chunk_size - 1) // chunk_size if rows_total > 0 else 0
 
     _update_job(
@@ -1887,6 +1919,12 @@ def _process_upload_job(
     rows_to_predict_limit: int | None,
 ) -> None:
     file_path = Path(file_path_str)
+    logger.info(
+        "Background task started | job_id=%s | task_type=%s | model_type=%s",
+        job_id,
+        task_type,
+        model_type,
+    )
     _update_job(job_id, status="processing", started_at=_utc_now_iso())
 
     try:
@@ -1910,7 +1948,7 @@ def _process_upload_job(
                 rows_to_predict_requested=rows_to_predict_requested,
                 rows_to_predict_limit=rows_to_predict_limit,
             )
-        elif task_type == "phishing_sms" and model_type == "distilbert":
+        elif task_type == "phishing_sms" and model_type in {"electra_small_discriminator", "tinybert", "distilbert"}:
             result_payload = _build_sms_async_result(
                 file_path=file_path,
                 job_id=job_id,
@@ -1968,7 +2006,7 @@ def _process_upload_job(
             logger.warning("Failed to clean temp upload file for job %s", job_id)
 
 
-async def upload_csv(request: Request, background_tasks: BackgroundTasks) -> JSONResponse:
+async def upload_csv(request: Request) -> JSONResponse:
     try:
         content_type = request.headers.get("content-type", "")
         if "multipart/form-data" not in content_type.lower():
@@ -2062,6 +2100,12 @@ async def upload_csv(request: Request, background_tasks: BackgroundTasks) -> JSO
                 },
             )
 
+        # Calculate row count for initial progress display to avoid race condition
+        try:
+            rows_available = _count_csv_rows(temp_file_path)
+        except Exception:
+            rows_available = 0
+
         _create_job(
             job_id=job_id,
             filename=str(file.filename),
@@ -2070,26 +2114,37 @@ async def upload_csv(request: Request, background_tasks: BackgroundTasks) -> JSO
             file_size_bytes=upload_size_bytes,
             rows_to_predict_requested=rows_to_predict_requested,
             rows_to_predict_limit=rows_to_predict_limit,
+            rows_available=rows_available,
         )
 
-        background_tasks.add_task(
-            _process_upload_job,
-            job_id,
-            str(temp_file_path),
-            str(file.filename),
-            task_type,
-            model_type,
-            rows_to_predict_requested,
-            rows_to_predict_limit,
+        worker_thread = Thread(
+            target=_process_upload_job,
+            args=(
+                job_id,
+                str(temp_file_path),
+                str(file.filename),
+                task_type,
+                model_type,
+                rows_to_predict_requested,
+                rows_to_predict_limit,
+            ),
+            daemon=True,
+            name=f"upload-job-{job_id[:8]}",
         )
+        worker_thread.start()
 
         logger.info(
-            "Async upload job queued | job_id=%s | filename=%s | task_type=%s | model_type=%s",
+            "Async upload job queued | job_id=%s | filename=%s | task_type=%s | model_type=%s | thread=%s",
             job_id,
             file.filename,
             task_type,
             model_type,
+            worker_thread.name,
         )
+
+        # Get the job to include initial progress in response
+        job = _get_job(job_id)
+        progress = job.get("progress") if job else None
 
         return JSONResponse(
             status_code=202,
@@ -2101,6 +2156,7 @@ async def upload_csv(request: Request, background_tasks: BackgroundTasks) -> JSO
                 "model_type": model_type,
                 "rows_to_predict_requested": rows_to_predict_requested,
                 "file_size_bytes": upload_size_bytes,
+                "progress": progress,
                 "status_url": f"/api/upload/jobs/{job_id}",
                 "result_url": f"/api/upload/jobs/{job_id}/result",
             },
@@ -2116,6 +2172,11 @@ async def get_upload_job_status(job_id: str) -> JSONResponse:
         return JSONResponse(status_code=404, content={"error": "Upload job not found"})
 
     return JSONResponse(
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
         content={
             "job_id": job["job_id"],
             "status": job["status"],

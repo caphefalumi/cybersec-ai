@@ -16,7 +16,7 @@ import type { UploadResponse } from '../types';
 type PredictionFilter = 'all' | 'correct' | 'incorrect';
 type VisualizationTab = 'metrics' | 'distribution' | 'confusion' | 'frame';
 const PREDICTION_FRAME_PAGE_SIZE = 50;
-const POLL_INTERVAL_MS = 5000;
+const POLL_INTERVAL_MS = 5000;  // Poll every 5 seconds for responsive progress display
 const RATE_LIMIT_POLL_INTERVAL_MS = 10000;
 
 function UploadPage() {
@@ -56,6 +56,7 @@ function UploadPage() {
         task_type: data.task_type,
         model_type: data.model_type,
         rows_to_predict_requested: data.rows_to_predict_requested,
+        progress: data.progress,
       });
       setActiveJobId(data.job_id);
       return;

@@ -31,6 +31,13 @@ export interface UploadResponse {
   rows_to_predict_requested?: '5000' | '10000' | '100000' | 'all';
   rows_predicted?: number;
   rows_available?: number;
+  progress?: {
+    rows_total?: number | null;
+    rows_available?: number | null;
+    rows_processed?: number;
+    batches_total?: number | null;
+    batches_processed?: number;
+  };
   mode?: 'mock_upload' | 'task_specific_prediction';
   message?: string;
   filename?: string;
