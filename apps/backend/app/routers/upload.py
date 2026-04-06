@@ -1658,7 +1658,6 @@ def _build_email_async_result(
 
     row_offset = 0
     for batch_index, chunk in enumerate(pd.read_csv(file_path, usecols=selected_columns, chunksize=chunk_size), start=1):
-    for batch_index, chunk in enumerate(pd.read_csv(file_path, usecols=selected_columns, chunksize=chunk_size), start=1):
         remaining_rows = rows_total - total_count
         if remaining_rows <= 0:
             break
