@@ -201,3 +201,16 @@ export interface LineChartData {
 export type ModelType = 'random_forest' | 'xgboost' | 'logistic_regression' | 'distilbert';
 export type InputType = 'email' | 'sms' | 'url';
 export type RiskLevel = 'low' | 'medium' | 'high';
+
+export interface ApiError {
+  error: string;
+  status_code?: number;
+  message?: string;
+}
+
+export interface PaginationInfo {
+  page: number;
+  limit: number;
+  total: number;
+  has_more: boolean;
+}
