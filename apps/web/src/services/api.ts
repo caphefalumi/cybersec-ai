@@ -251,3 +251,21 @@ export const deleteProfilePicture = async (accessToken: string): Promise<void> =
 export const getProfilePictureUrl = (filename: string): string => {
   return `${WORKER_URL}/api/profile/avatar/${filename}`;
 };
+
+export const checkBackendHealth = async (): Promise<{ status: string; service: string }> => {
+  try {
+    const response = await api.get('/health');
+    return response.data;
+  } catch {
+    return { status: 'unhealthy', service: 'backend' };
+  }
+};
+
+export const checkWorkerHealth = async (): Promise<{ status: string; service: string }> => {
+  try {
+    const response = await workerApi.get('/health');
+    return response.data;
+  } catch {
+    return { status: 'unhealthy', service: 'worker' };
+  }
+};
