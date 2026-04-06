@@ -649,6 +649,150 @@ def _build_url_tree_models_async_result(
     if url_column not in selected_columns and url_column in column_names:
         selected_columns.append(url_column)
 
+    if schema_variant == "phishdataset_raw":
+        dataset_for_benchmark = pd.read_csv(
+            file_path,
+            usecols=selected_columns,
+            nrows=rows_total if rows_total > 0 else 0,
+        )
+
+        benchmark_result = service.benchmark_phishdataset_url_tree_model(
+            df=dataset_for_benchmark,
+            model_type=model_type,
+            url_column=url_column,
+            label_column=label_column,
+            requested_test_size=0.2,
+        )
+
+        predicted_binary = [int(value) for value in benchmark_result["predictions"]]
+        prob_fraud_scores = [float(value) for value in benchmark_result["prob_fraud_scores"]]
+        confidence_scores = [float(value) for value in benchmark_result["confidence_scores"]]
+
+        actual_binary: list[int] = []
+        invalid_rows = []
+        for idx, raw_value in enumerate(dataset_for_benchmark[label_column].tolist()):
+            normalized = _normalize_actual_label_for_schema(raw_value, schema_variant)
+            if normalized is None:
+                invalid_rows.append(idx)
+            else:
+                actual_binary.append(int(normalized))
+
+        if invalid_rows:
+            sample = invalid_rows[:5]
+            raise ValueError(
+                "Unable to normalize actual label values to binary classes for metric computation. "
+                f"Invalid row indices sample: {sample}"
+            )
+
+        tn = fp = fn = tp = 0
+        predicted_legitimate_count = 0
+        predicted_fraud_count = 0
+        correct_count = 0
+        captured_rows: list[dict[str, Any]] = []
+
+        for idx, prediction in enumerate(predicted_binary):
+            actual = actual_binary[idx]
+            is_correct = prediction == actual
+            if is_correct:
+                correct_count += 1
+
+            if actual == 0 and prediction == 0:
+                tn += 1
+            elif actual == 0 and prediction == 1:
+                fp += 1
+            elif actual == 1 and prediction == 0:
+                fn += 1
+            else:
+                tp += 1
+
+            if prediction == 0:
+                predicted_legitimate_count += 1
+            else:
+                predicted_fraud_count += 1
+
+            if len(captured_rows) < MAX_RESPONSE_TABLE_ROWS:
+                url_value = ""
+                if url_column in dataset_for_benchmark.columns:
+                    url_value = str(dataset_for_benchmark.iloc[idx][url_column])
+
+                captured_rows.append(
+                    {
+                        "URL": url_value,
+                        "Predict": "Fraud" if prediction == 1 else "Legitimate",
+                        "Actual": "Fraud" if actual == 1 else "Legitimate",
+                        "is_correct": is_correct,
+                        "confidence_score": round(confidence_scores[idx], 6),
+                    }
+                )
+
+        total_count = len(predicted_binary)
+        _update_job(
+            job_id,
+            progress={
+                "rows_total": rows_total,
+                "rows_available": rows_available,
+                "rows_processed": total_count,
+                "batches_total": batches_total,
+                "batches_processed": batches_total if total_count > 0 else 0,
+            },
+        )
+
+        metrics = benchmark_result["metrics"]
+        auc_score = metrics.get("auc_score")
+
+        confusion = benchmark_result["confusion_matrix"]
+        tn_eval = int(confusion.get("tn", tn))
+        fp_eval = int(confusion.get("fp", fp))
+        fn_eval = int(confusion.get("fn", fn))
+        tp_eval = int(confusion.get("tp", tp))
+
+        return {
+            "status": "success",
+            "mode": "task_specific_prediction",
+            "filename": filename,
+            "task_type": task_type,
+            "model_type": model_type,
+            "model_used": benchmark_result.get("model_used", model_type),
+            "evaluation_mode": benchmark_result.get("evaluation_mode", "holdout_split"),
+            "evaluation_rows": benchmark_result.get("evaluation_rows"),
+            "schema_variant": schema_variant,
+            "rows_to_predict_requested": rows_to_predict_requested,
+            "rows_predicted": total_count,
+            "rows_available": rows_available,
+            "data_shape": {
+                "rows": total_count,
+                "columns": len(column_names),
+            },
+            "column_names": column_names,
+            "prediction_frame": captured_rows,
+            "prediction_frame_total_rows": total_count,
+            "prediction_frame_truncated": total_count > len(captured_rows),
+            "metrics": {
+                "accuracy": round(float(metrics.get("accuracy", 0.0)), 6),
+                "precision": round(float(metrics.get("precision", 0.0)), 6),
+                "recall": round(float(metrics.get("recall", 0.0)), 6),
+                "f1_score": round(float(metrics.get("f1_score", 0.0)), 6),
+                "auc_score": round(float(auc_score), 6) if auc_score is not None else None,
+            },
+            "confusion_matrix": {
+                "labels": ["Legitimate", "Fraud"],
+                "matrix": [[tn_eval, fp_eval], [fn_eval, tp_eval]],
+                "tn": tn_eval,
+                "fp": fp_eval,
+                "fn": fn_eval,
+                "tp": tp_eval,
+            },
+            "filter_counts": {
+                "all": total_count,
+                "correct": correct_count,
+                "incorrect": total_count - correct_count,
+            },
+            "bar_chart": {
+                "labels": ["Legitimate", "Fraud"],
+                "values": [predicted_legitimate_count, predicted_fraud_count],
+            },
+        }
+
     row_offset = 0
     for batch_index, chunk in enumerate(pd.read_csv(file_path, usecols=selected_columns, chunksize=CSV_CHUNK_SIZE), start=1):
         remaining_rows = rows_total - total_count

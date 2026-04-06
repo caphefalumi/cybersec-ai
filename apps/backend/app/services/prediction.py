@@ -1042,6 +1042,223 @@ class PredictionService:
             f"No trained model artifact found for schema '{schema_variant}' and model_type '{model_type}'"
         )
 
+    def _resolve_stratified_test_size(self, labels: pd.Series, requested_test_size: float = 0.2) -> float | None:
+        """Return a valid stratified test-size ratio, or None when stratification is not feasible."""
+        if labels.empty:
+            return None
+
+        class_counts = labels.value_counts()
+        n_samples = int(labels.shape[0])
+        n_classes = int(class_counts.shape[0])
+
+        if n_classes < 2:
+            return None
+        if int(class_counts.min()) < 2:
+            return None
+
+        requested = min(max(float(requested_test_size), 0.05), 0.95)
+        n_test_requested = int(math.ceil(n_samples * requested))
+
+        min_test = n_classes
+        max_test = n_samples - n_classes
+        if max_test < min_test:
+            return None
+
+        n_test = min(max(n_test_requested, min_test), max_test)
+        return n_test / n_samples
+
+    def benchmark_phishdataset_url_tree_model(
+        self,
+        df: pd.DataFrame,
+        model_type: Literal["random_forest", "xgboost"],
+        url_column: str = "URLs",
+        label_column: str = "Labels",
+        requested_test_size: float = 0.2,
+    ) -> Dict[str, Any]:
+        """Train/evaluate using notebook-like PhishDataset settings and return full-row predictions."""
+        from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, roc_auc_score, confusion_matrix
+        from sklearn.model_selection import train_test_split
+
+        if url_column not in df.columns:
+            raise ValueError(f"Missing URL column '{url_column}' for PhishDataset benchmarking")
+        if label_column not in df.columns:
+            raise ValueError(f"Missing label column '{label_column}' for PhishDataset benchmarking")
+
+        df_work = df[[url_column, label_column]].copy()
+        if df_work.empty:
+            return {
+                "predictions": [],
+                "prob_fraud_scores": [],
+                "confidence_scores": [],
+                "metrics": {
+                    "accuracy": 0.0,
+                    "precision": 0.0,
+                    "recall": 0.0,
+                    "f1_score": 0.0,
+                    "auc_score": None,
+                },
+                "confusion_matrix": {"tn": 0, "fp": 0, "fn": 0, "tp": 0},
+                "model_used": f"notebook_retrained_{model_type}",
+                "evaluation_mode": "holdout_split",
+                "evaluation_rows": 0,
+            }
+
+        labels_numeric = pd.to_numeric(df_work[label_column], errors="coerce")
+        invalid_labels = labels_numeric.isna() | (~labels_numeric.isin([0, 1]))
+        if invalid_labels.any():
+            invalid_indices = labels_numeric.index[invalid_labels].tolist()[:5]
+            raise ValueError(
+                "PhishDataset labels must be binary values 0/1. "
+                f"Invalid row indices sample: {invalid_indices}"
+            )
+
+        labels = labels_numeric.astype(int)
+        urls = df_work[url_column].fillna("").astype(str)
+        feature_rows = [_extract_phishdataset_url_features(url) for url in urls.tolist()]
+        features = pd.DataFrame(feature_rows, index=df_work.index)
+        features = features[self._PHISHDATASET_URL_FEATURE_NAMES]
+
+        test_size = self._resolve_stratified_test_size(labels, requested_test_size=requested_test_size)
+
+        def _extract_fraud_probabilities(model_instance, feature_matrix: pd.DataFrame) -> np.ndarray:
+            if hasattr(model_instance, "predict_proba"):
+                probabilities = model_instance.predict_proba(feature_matrix)
+                classes = [int(value) for value in list(getattr(model_instance, "classes_", []))]
+                if 1 in classes:
+                    fraud_index = classes.index(1)
+                elif probabilities.shape[1] > 1:
+                    fraud_index = 1
+                else:
+                    fraud_index = 0
+                return probabilities[:, fraud_index].astype(float)
+
+            raw_preds = model_instance.predict(feature_matrix)
+            return np.array(raw_preds, dtype=float)
+
+        if test_size is None:
+            logger.warning(
+                "Stratified holdout split is not feasible for PhishDataset benchmarking; "
+                "falling back to existing artifact inference path"
+            )
+            fallback_result = self.predict_url_csv_tree_models(
+                df=df_work[[url_column]],
+                model_type=model_type,
+                schema_variant="phishdataset_raw",
+                url_column=url_column,
+            )
+
+            y_true_full = labels.to_numpy(dtype=int)
+            y_pred_full = np.array(fallback_result["predictions"], dtype=int)
+            y_prob_full = np.array(fallback_result["prob_fraud_scores"], dtype=float)
+
+            accuracy = float(accuracy_score(y_true_full, y_pred_full)) if len(y_true_full) > 0 else 0.0
+            precision = float(precision_score(y_true_full, y_pred_full, zero_division=0)) if len(y_true_full) > 0 else 0.0
+            recall = float(recall_score(y_true_full, y_pred_full, zero_division=0)) if len(y_true_full) > 0 else 0.0
+            f1 = float(f1_score(y_true_full, y_pred_full, zero_division=0)) if len(y_true_full) > 0 else 0.0
+
+            auc_score = None
+            if len(np.unique(y_true_full)) == 2:
+                try:
+                    auc_score = float(roc_auc_score(y_true_full, y_prob_full))
+                except Exception:
+                    auc_score = None
+
+            if len(y_true_full) > 0:
+                tn, fp, fn, tp = confusion_matrix(y_true_full, y_pred_full, labels=[0, 1]).ravel()
+            else:
+                tn = fp = fn = tp = 0
+
+            confidence_scores = np.where(y_pred_full == 1, y_prob_full, 1.0 - y_prob_full)
+            return {
+                "predictions": y_pred_full.astype(int).tolist(),
+                "prob_fraud_scores": [float(value) for value in y_prob_full.tolist()],
+                "confidence_scores": [float(value) for value in confidence_scores.tolist()],
+                "metrics": {
+                    "accuracy": accuracy,
+                    "precision": precision,
+                    "recall": recall,
+                    "f1_score": f1,
+                    "auc_score": auc_score,
+                },
+                "confusion_matrix": {
+                    "tn": int(tn),
+                    "fp": int(fp),
+                    "fn": int(fn),
+                    "tp": int(tp),
+                },
+                "model_used": str(fallback_result.get("model_used", f"fallback_{model_type}")),
+                "evaluation_mode": "full_dataset_fallback",
+                "evaluation_rows": int(len(y_true_full)),
+            }
+
+        X_train, X_eval, y_train, y_eval = train_test_split(
+            features,
+            labels,
+            test_size=test_size,
+            random_state=42,
+            stratify=labels,
+        )
+
+        if model_type == "random_forest":
+            model = RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1)
+        else:
+            negative_count = int((y_train == 0).sum())
+            positive_count = int((y_train == 1).sum())
+            scale_pos_weight = (negative_count / positive_count) if positive_count > 0 else 1.0
+            model = xgb.XGBClassifier(
+                n_estimators=100,
+                random_state=42,
+                n_jobs=-1,
+                scale_pos_weight=scale_pos_weight,
+                eval_metric="logloss",
+                use_label_encoder=False,
+            )
+
+        model.fit(X_train, y_train)
+
+        y_pred_eval = np.array(model.predict(X_eval), dtype=int)
+        y_prob_eval = _extract_fraud_probabilities(model, X_eval)
+
+        accuracy = float(accuracy_score(y_eval, y_pred_eval))
+        precision = float(precision_score(y_eval, y_pred_eval, zero_division=0))
+        recall = float(recall_score(y_eval, y_pred_eval, zero_division=0))
+        f1 = float(f1_score(y_eval, y_pred_eval, zero_division=0))
+
+        auc_score = None
+        if len(np.unique(y_eval)) == 2:
+            try:
+                auc_score = float(roc_auc_score(y_eval, y_prob_eval))
+            except Exception:
+                auc_score = None
+
+        tn, fp, fn, tp = confusion_matrix(y_eval, y_pred_eval, labels=[0, 1]).ravel()
+
+        y_pred_full = np.array(model.predict(features), dtype=int)
+        y_prob_full = _extract_fraud_probabilities(model, features)
+        confidence_scores = np.where(y_pred_full == 1, y_prob_full, 1.0 - y_prob_full)
+
+        return {
+            "predictions": y_pred_full.astype(int).tolist(),
+            "prob_fraud_scores": [float(value) for value in y_prob_full.tolist()],
+            "confidence_scores": [float(value) for value in confidence_scores.tolist()],
+            "metrics": {
+                "accuracy": accuracy,
+                "precision": precision,
+                "recall": recall,
+                "f1_score": f1,
+                "auc_score": auc_score,
+            },
+            "confusion_matrix": {
+                "tn": int(tn),
+                "fp": int(fp),
+                "fn": int(fn),
+                "tp": int(tp),
+            },
+            "model_used": f"notebook_retrained_{model_type}",
+            "evaluation_mode": "holdout_split",
+            "evaluation_rows": int(len(y_eval)),
+        }
+
     def predict_url_csv_tree_models(
         self,
         df: pd.DataFrame,
