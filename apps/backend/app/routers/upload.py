@@ -21,6 +21,14 @@ ALLOWED_MODELS_BY_TASK = {
 
 URL_LABEL_CANDIDATES = ["label", "Label", "Labels", "CLASS_LABEL", "Class", "Result", "is_phishing", "Actual"]
 URL_COLUMN_CANDIDATES = ["URLs", "URL", "url", "Url"]
+EMAIL_LABEL_CANDIDATES = [
+    "label", "Label", "Labels", "Email Type", "email_type", "type", "Category", "Target", "Actual",
+]
+EMAIL_TEXT_COLUMN_CANDIDATES = [
+    "text", "Text", "email", "Email", "body", "Body", "message", "Message", "content", "Content", "Email Text",
+]
+CARD_LABEL_CANDIDATES = ["Class", "class", "label", "Label", "is_fraud", "fraud", "target", "Target"]
+CARD_ID_CANDIDATES = ["id", "Id", "ID", "transaction_id", "TransactionID"]
 PHIUSIIL_TREE_REQUIRED_COLUMNS = [
     "URLLength", "DomainLength", "IsDomainIP", "CharContinuationRate",
     "TLDLength", "NoOfSubDomain", "HasObfuscation", "NoOfObfuscatedChar",
@@ -126,6 +134,127 @@ def _normalize_actual_label(value) -> int | None:
         return 0
     if text in fraud_values:
         return 1
+    return None
+
+
+def _normalize_credit_card_label(value) -> int | None:
+    if value is None:
+        return None
+
+    text = str(value).strip().lower()
+    if text in {"", "nan", "none", "null"}:
+        return None
+
+    if text in {"0", "legitimate", "safe", "benign", "false", "non-fraud", "normal"}:
+        return 0
+    if text in {"1", "fraud", "phishing", "malicious", "true", "anomaly"}:
+        return 1
+    return None
+
+
+def _normalize_email_label(value) -> int | None:
+    if value is None:
+        return None
+
+    text = str(value).strip().lower()
+    if text in {"", "nan", "none", "null"}:
+        return None
+
+    normalized = " ".join(text.replace("_", " ").replace("-", " ").split())
+
+    try:
+        numeric = float(normalized)
+        if numeric == 0.0:
+            return 0
+        if numeric == 1.0:
+            return 1
+    except Exception:
+        pass
+
+    legitimate_exact = {
+        "0", "legitimate", "ham", "safe", "benign", "normal", "false", "not phishing", "non phishing",
+        "non-phishing", "not spam", "non spam", "clean", "genuine", "real",
+    }
+    fraud_exact = {
+        "1", "phishing", "spam", "fraud", "malicious", "true", "junk", "scam", "suspicious",
+    }
+
+    if normalized in legitimate_exact:
+        return 0
+    if normalized in fraud_exact:
+        return 1
+
+    legitimate_keywords = ["legitimate", "ham", "safe", "benign", "normal", "not phishing", "non phishing", "non spam"]
+    fraud_keywords = ["phishing", "spam", "fraud", "malicious", "scam", "junk", "attack"]
+
+    if any(keyword in normalized for keyword in legitimate_keywords):
+        return 0
+    if any(keyword in normalized for keyword in fraud_keywords):
+        return 1
+
+    return None
+
+
+def _select_best_email_label_column(file_path: Path, column_names: list[str], text_column: str | None) -> str | None:
+    import pandas as pd
+
+    inferred_candidates: list[str] = []
+    for candidate in EMAIL_LABEL_CANDIDATES:
+        if candidate in column_names and candidate not in inferred_candidates:
+            inferred_candidates.append(candidate)
+
+    for column in column_names:
+        normalized_name = str(column).strip().lower()
+        if normalized_name in {str(text_column).strip().lower() if text_column else ""}:
+            continue
+        if any(token in normalized_name for token in ["label", "class", "target", "result", "is_", "type"]):
+            if column not in inferred_candidates:
+                inferred_candidates.append(column)
+
+    if not inferred_candidates:
+        return None
+
+    try:
+        sample_size = min(5000, max(_count_csv_rows(file_path), 1))
+        sample_df = pd.read_csv(file_path, nrows=sample_size, usecols=inferred_candidates)
+    except Exception:
+        return _detect_first_existing_column(column_names, inferred_candidates)
+
+    best_column = None
+    best_score = -1.0
+
+    for column in inferred_candidates:
+        if column not in sample_df.columns:
+            continue
+
+        series = sample_df[column]
+        normalized_values = series.map(_normalize_email_label)
+        valid_mask = normalized_values.notna()
+        valid_count = int(valid_mask.sum())
+        total_count = int(len(series))
+        valid_ratio = (valid_count / total_count) if total_count > 0 else 0.0
+
+        class_count = int(normalized_values[valid_mask].nunique()) if valid_count > 0 else 0
+        class_bonus = 0.2 if class_count == 2 else (0.1 if class_count == 1 else 0.0)
+
+        unique_ratio = float(series.astype(str).nunique() / max(total_count, 1))
+        low_cardinality_bonus = 0.1 if unique_ratio <= 0.2 else 0.0
+
+        score = valid_ratio + class_bonus + low_cardinality_bonus
+        if score > best_score:
+            best_score = score
+            best_column = column
+
+    if best_column is None:
+        return None
+
+    return best_column if best_score >= 0.5 else None
+
+
+def _detect_first_existing_column(column_names: list[str], candidates: list[str]) -> str | None:
+    for candidate in candidates:
+        if candidate in column_names:
+            return candidate
     return None
 
 
@@ -775,6 +904,405 @@ def _build_mock_async_result(
     }
 
 
+def _build_credit_card_async_result(
+    file_path: Path,
+    job_id: str,
+    filename: str,
+    task_type: str,
+    model_type: str,
+    rows_to_predict_requested: str,
+    rows_to_predict_limit: int | None,
+) -> dict[str, Any]:
+    import pandas as pd
+    from sklearn.metrics import roc_auc_score
+
+    from ..services.prediction import get_prediction_service
+
+    header_df = pd.read_csv(file_path, nrows=0)
+    column_names = header_df.columns.tolist()
+
+    label_column = _detect_first_existing_column(column_names, CARD_LABEL_CANDIDATES)
+    id_column = _detect_first_existing_column(column_names, CARD_ID_CANDIDATES)
+
+    rows_available = _count_csv_rows(file_path)
+    rows_total = min(rows_available, rows_to_predict_limit) if rows_to_predict_limit is not None else rows_available
+    batches_total = (rows_total + CSV_CHUNK_SIZE - 1) // CSV_CHUNK_SIZE if rows_total > 0 else 0
+
+    _update_job(
+        job_id,
+        progress={
+            "rows_total": rows_total,
+            "rows_available": rows_available,
+            "rows_processed": 0,
+            "batches_total": batches_total,
+            "batches_processed": 0,
+        },
+    )
+
+    service = get_prediction_service()
+
+    tn = fp = fn = tp = 0
+    predicted_legitimate_count = 0
+    predicted_fraud_count = 0
+    correct_count = 0
+    total_count = 0
+    auc_targets: list[int] = []
+    auc_scores: list[float] = []
+    captured_rows: list[dict[str, Any]] = []
+
+    row_offset = 0
+    for batch_index, chunk in enumerate(pd.read_csv(file_path, chunksize=CSV_CHUNK_SIZE), start=1):
+        remaining_rows = rows_total - total_count
+        if remaining_rows <= 0:
+            break
+
+        if len(chunk) > remaining_rows:
+            chunk = chunk.iloc[:remaining_rows].copy()
+
+        inference_result = service.predict_csv(
+            chunk,
+            model_type="xgboost" if model_type == "xgboost" else "random_forest",
+        )
+        resolved_model_used = str(inference_result.get("model_used", model_type))
+        predicted_binary = [int(value) for value in inference_result["predictions"]]
+        confidence_scores = [float(value) for value in inference_result["confidence_scores"]]
+
+        if label_column:
+            actual_binary: list[int] = []
+            invalid_rows = []
+            for idx, raw_value in enumerate(chunk[label_column].tolist()):
+                normalized = _normalize_credit_card_label(raw_value)
+                if normalized is None:
+                    invalid_rows.append(row_offset + idx)
+                else:
+                    actual_binary.append(int(normalized))
+
+            if invalid_rows:
+                sample = invalid_rows[:5]
+                raise ValueError(
+                    "Unable to normalize actual credit card label values to binary classes. "
+                    f"Invalid row indices sample: {sample}"
+                )
+
+            auc_targets.extend(actual_binary)
+            auc_scores.extend(confidence_scores)
+        else:
+            actual_binary = [0] * len(predicted_binary)
+
+        for idx, prediction in enumerate(predicted_binary):
+            actual = actual_binary[idx]
+            is_correct = (prediction == actual) if label_column else False
+            if label_column and is_correct:
+                correct_count += 1
+
+            if label_column:
+                if actual == 0 and prediction == 0:
+                    tn += 1
+                elif actual == 0 and prediction == 1:
+                    fp += 1
+                elif actual == 1 and prediction == 0:
+                    fn += 1
+                else:
+                    tp += 1
+
+            if prediction == 0:
+                predicted_legitimate_count += 1
+            else:
+                predicted_fraud_count += 1
+
+            if len(captured_rows) < MAX_RESPONSE_TABLE_ROWS:
+                row_identifier = row_offset + idx
+                if id_column and id_column in chunk.columns:
+                    row_identifier = _sanitize_json_value(chunk.iloc[idx][id_column])
+
+                captured_rows.append(
+                    {
+                        "URL": str(row_identifier),
+                        "Predict": "Fraud" if prediction == 1 else "Legitimate",
+                        "Actual": "Fraud" if actual == 1 else "Legitimate",
+                        "is_correct": is_correct,
+                        "confidence_score": round(confidence_scores[idx], 6),
+                    }
+                )
+
+        batch_rows = len(predicted_binary)
+        total_count += batch_rows
+        row_offset += batch_rows
+
+        _update_job(
+            job_id,
+            progress={
+                "rows_total": rows_total,
+                "rows_available": rows_available,
+                "rows_processed": total_count,
+                "batches_total": batches_total,
+                "batches_processed": batch_index,
+            },
+        )
+
+    total_for_metrics = tn + fp + fn + tp
+    accuracy = (tn + tp) / total_for_metrics if total_for_metrics > 0 else 0.0
+    precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    f1_score = (2 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
+
+    auc_score = None
+    if len(set(auc_targets)) == 2:
+        try:
+            auc_score = round(float(roc_auc_score(auc_targets, auc_scores)), 6)
+        except Exception:
+            auc_score = None
+
+    return {
+        "status": "success",
+        "mode": "task_specific_prediction",
+        "filename": filename,
+        "task_type": task_type,
+        "model_type": model_type,
+        "model_used": resolved_model_used if "resolved_model_used" in locals() else model_type,
+        "rows_to_predict_requested": rows_to_predict_requested,
+        "rows_predicted": total_count,
+        "rows_available": rows_available,
+        "data_shape": {
+            "rows": total_count,
+            "columns": len(column_names),
+        },
+        "column_names": column_names,
+        "prediction_frame": captured_rows,
+        "prediction_frame_total_rows": total_count,
+        "prediction_frame_truncated": total_count > len(captured_rows),
+        "metrics": {
+            "accuracy": round(float(accuracy), 6),
+            "precision": round(float(precision), 6),
+            "recall": round(float(recall), 6),
+            "f1_score": round(float(f1_score), 6),
+            "auc_score": auc_score,
+        },
+        "confusion_matrix": {
+            "labels": ["Legitimate", "Fraud"],
+            "matrix": [[tn, fp], [fn, tp]],
+            "tn": tn,
+            "fp": fp,
+            "fn": fn,
+            "tp": tp,
+        },
+        "filter_counts": {
+            "all": total_count,
+            "correct": correct_count,
+            "incorrect": total_count - correct_count,
+        },
+        "bar_chart": {
+            "labels": ["Legitimate", "Fraud"],
+            "values": [predicted_legitimate_count, predicted_fraud_count],
+        },
+    }
+
+
+def _build_email_async_result(
+    file_path: Path,
+    job_id: str,
+    filename: str,
+    task_type: str,
+    model_type: str,
+    rows_to_predict_requested: str,
+    rows_to_predict_limit: int | None,
+) -> dict[str, Any]:
+    import pandas as pd
+    from sklearn.metrics import roc_auc_score
+
+    from ..services.prediction import get_prediction_service
+
+    header_df = pd.read_csv(file_path, nrows=0)
+    column_names = header_df.columns.tolist()
+
+    label_column = _select_best_email_label_column(file_path, column_names, None)
+    text_column = _detect_first_existing_column(column_names, EMAIL_TEXT_COLUMN_CANDIDATES)
+
+    if not text_column:
+        object_like_columns = [col for col in column_names if str(col).lower() not in {str(label_column).lower() if label_column else ""}]
+        if object_like_columns:
+            text_column = object_like_columns[0]
+
+    if not label_column:
+        label_column = _select_best_email_label_column(file_path, column_names, text_column)
+
+    if not text_column:
+        raise ValueError(
+            "Unable to detect email text/content column. Expected one of: "
+            + ", ".join(EMAIL_TEXT_COLUMN_CANDIDATES)
+        )
+
+    rows_available = _count_csv_rows(file_path)
+    rows_total = min(rows_available, rows_to_predict_limit) if rows_to_predict_limit is not None else rows_available
+    batches_total = (rows_total + CSV_CHUNK_SIZE - 1) // CSV_CHUNK_SIZE if rows_total > 0 else 0
+
+    _update_job(
+        job_id,
+        progress={
+            "rows_total": rows_total,
+            "rows_available": rows_available,
+            "rows_processed": 0,
+            "batches_total": batches_total,
+            "batches_processed": 0,
+        },
+    )
+
+    service = get_prediction_service()
+
+    tn = fp = fn = tp = 0
+    predicted_legitimate_count = 0
+    predicted_fraud_count = 0
+    correct_count = 0
+    total_count = 0
+    labeled_count = 0
+    auc_targets: list[int] = []
+    auc_scores: list[float] = []
+    captured_rows: list[dict[str, Any]] = []
+
+    selected_columns = [text_column]
+    if label_column and label_column not in selected_columns:
+        selected_columns.append(label_column)
+
+    row_offset = 0
+    for batch_index, chunk in enumerate(pd.read_csv(file_path, usecols=selected_columns, chunksize=CSV_CHUNK_SIZE), start=1):
+        remaining_rows = rows_total - total_count
+        if remaining_rows <= 0:
+            break
+
+        if len(chunk) > remaining_rows:
+            chunk = chunk.iloc[:remaining_rows].copy()
+
+        texts = [str(value) for value in chunk[text_column].fillna("").tolist()]
+        inference_result = service.predict_email_csv_batch(texts, model_type=model_type)
+        predicted_binary = [int(value) for value in inference_result["predictions"]]
+        prob_fraud_scores = [float(value) for value in inference_result["prob_fraud_scores"]]
+        confidence_scores = [float(value) for value in inference_result["confidence_scores"]]
+
+        if label_column:
+            actual_binary: list[int | None] = []
+            for idx, raw_value in enumerate(chunk[label_column].tolist()):
+                normalized = _normalize_email_label(raw_value)
+                actual_binary.append(int(normalized) if normalized is not None else None)
+
+            for idx, actual in enumerate(actual_binary):
+                if actual is None:
+                    continue
+                labeled_count += 1
+                auc_targets.append(actual)
+                auc_scores.append(prob_fraud_scores[idx])
+        else:
+            actual_binary = [None] * len(predicted_binary)
+
+        for idx, prediction in enumerate(predicted_binary):
+            actual = actual_binary[idx]
+            is_correct = (actual is not None and prediction == actual)
+            if is_correct:
+                correct_count += 1
+
+            if actual is not None:
+                if actual == 0 and prediction == 0:
+                    tn += 1
+                elif actual == 0 and prediction == 1:
+                    fp += 1
+                elif actual == 1 and prediction == 0:
+                    fn += 1
+                else:
+                    tp += 1
+
+            if prediction == 0:
+                predicted_legitimate_count += 1
+            else:
+                predicted_fraud_count += 1
+
+            if len(captured_rows) < MAX_RESPONSE_TABLE_ROWS:
+                text_preview = texts[idx].replace("\n", " ").strip()
+                if len(text_preview) > 180:
+                    text_preview = text_preview[:177] + "..."
+
+                captured_rows.append(
+                    {
+                        "URL": text_preview,
+                        "Predict": "Fraud" if prediction == 1 else "Legitimate",
+                        "Actual": "Fraud" if actual == 1 else ("Legitimate" if actual == 0 else "Unknown"),
+                        "is_correct": is_correct,
+                        "confidence_score": round(confidence_scores[idx], 6),
+                    }
+                )
+
+        batch_rows = len(predicted_binary)
+        total_count += batch_rows
+        row_offset += batch_rows
+
+        _update_job(
+            job_id,
+            progress={
+                "rows_total": rows_total,
+                "rows_available": rows_available,
+                "rows_processed": total_count,
+                "batches_total": batches_total,
+                "batches_processed": batch_index,
+            },
+        )
+
+    total_for_metrics = tn + fp + fn + tp
+    accuracy = (tn + tp) / total_for_metrics if total_for_metrics > 0 else 0.0
+    precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    f1_score = (2 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
+
+    auc_score = None
+    if len(set(auc_targets)) == 2:
+        try:
+            auc_score = round(float(roc_auc_score(auc_targets, auc_scores)), 6)
+        except Exception:
+            auc_score = None
+
+    return {
+        "status": "success",
+        "mode": "task_specific_prediction",
+        "filename": filename,
+        "task_type": task_type,
+        "model_type": model_type,
+        "label_column_used": label_column,
+        "labeled_rows": labeled_count,
+        "rows_to_predict_requested": rows_to_predict_requested,
+        "rows_predicted": total_count,
+        "rows_available": rows_available,
+        "data_shape": {
+            "rows": total_count,
+            "columns": len(column_names),
+        },
+        "column_names": column_names,
+        "prediction_frame": captured_rows,
+        "prediction_frame_total_rows": total_count,
+        "prediction_frame_truncated": total_count > len(captured_rows),
+        "metrics": {
+            "accuracy": round(float(accuracy), 6),
+            "precision": round(float(precision), 6),
+            "recall": round(float(recall), 6),
+            "f1_score": round(float(f1_score), 6),
+            "auc_score": auc_score,
+        },
+        "confusion_matrix": {
+            "labels": ["Legitimate", "Fraud"],
+            "matrix": [[tn, fp], [fn, tp]],
+            "tn": tn,
+            "fp": fp,
+            "fn": fn,
+            "tp": tp,
+        },
+        "filter_counts": {
+            "all": total_count,
+            "correct": correct_count,
+            "incorrect": total_count - correct_count,
+        },
+        "bar_chart": {
+            "labels": ["Legitimate", "Fraud"],
+            "values": [predicted_legitimate_count, predicted_fraud_count],
+        },
+    }
+
+
 def _process_upload_job(
     job_id: str,
     file_path_str: str,
@@ -788,7 +1316,27 @@ def _process_upload_job(
     _update_job(job_id, status="processing", started_at=_utc_now_iso())
 
     try:
-        if task_type == "phishing_url" and model_type == "distilbert":
+        if task_type == "credit_card" and model_type in {"knn", "xgboost"}:
+            result_payload = _build_credit_card_async_result(
+                file_path=file_path,
+                job_id=job_id,
+                filename=filename,
+                task_type=task_type,
+                model_type=model_type,
+                rows_to_predict_requested=rows_to_predict_requested,
+                rows_to_predict_limit=rows_to_predict_limit,
+            )
+        elif task_type == "phishing_email" and model_type in {"random_forest", "tfidf", "distilbert"}:
+            result_payload = _build_email_async_result(
+                file_path=file_path,
+                job_id=job_id,
+                filename=filename,
+                task_type=task_type,
+                model_type=model_type,
+                rows_to_predict_requested=rows_to_predict_requested,
+                rows_to_predict_limit=rows_to_predict_limit,
+            )
+        elif task_type == "phishing_url" and model_type == "distilbert":
             result_payload = _build_url_distilbert_async_result(
                 file_path=file_path,
                 job_id=job_id,

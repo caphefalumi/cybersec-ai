@@ -8,6 +8,8 @@ import logging
 from pathlib import Path
 from typing import Dict, Any, Optional, Literal, List
 
+import joblib
+
 logger = logging.getLogger(__name__)
 
 ModelType = Literal["random_forest", "xgboost", "logistic_regression", "distilbert"]
@@ -67,8 +69,16 @@ class ModelRegistry:
             if hasattr(model, "eval"):
                 model.eval()
         else:
-            with open(model_path, "rb") as f:
-                model = pickle.load(f)
+            try:
+                with open(model_path, "rb") as f:
+                    model = pickle.load(f)
+            except Exception as pickle_error:
+                logger.warning(
+                    "pickle.load failed for %s (%s). Retrying with joblib.load.",
+                    model_path,
+                    pickle_error,
+                )
+                model = joblib.load(model_path)
         
         self._models[model_name] = model
         logger.info(f"Model loaded and cached: {model_name}")

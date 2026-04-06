@@ -255,6 +255,7 @@ class PredictionService:
     _DISTILBERT_TOP_SIMILAR_K = 5
     _DISTILBERT_MAX_LENGTH = 128
     _DISTILBERT_BATCH_SIZE = 128
+    _CREDIT_CARD_CONFIDENCE_TEMPERATURE = 1.8
     
     def __new__(cls):
         if cls._instance is None:
@@ -279,7 +280,7 @@ class PredictionService:
         self._domain_index_by_first_len = {}
         self._domain_index_by_len = {}
         self._load_domain_indexes()
-        self._load_distilbert_assets()
+        # DistilBERT assets are loaded lazily only when distilbert inference is requested.
         logger.info("PredictionService initialized")
 
     def _load_url_char_probabilities(self):
@@ -609,6 +610,17 @@ class PredictionService:
         while len(features) < 30:
             features.append(0)
         return features[:30]
+
+    def _temperature_scale_probabilities(self, probabilities: np.ndarray, temperature: float) -> np.ndarray:
+        """Apply temperature scaling to reduce overconfident probability outputs."""
+        if temperature <= 1.0:
+            return probabilities.astype(float)
+
+        eps = 1e-6
+        clipped = np.clip(probabilities.astype(float), eps, 1.0 - eps)
+        logits = np.log(clipped / (1.0 - clipped))
+        scaled_logits = logits / float(temperature)
+        return 1.0 / (1.0 + np.exp(-scaled_logits))
     
     def predict_csv(
         self,
@@ -617,26 +629,37 @@ class PredictionService:
         threshold_override: Optional[float] = None,
         use_bundle_threshold: bool = True,
     ) -> Dict[str, Any]:
-        # Map model_type to actual filenames in app/models/
-        csv_model_map = {
-            "random_forest": "credit_card_1",
-            "xgboost": "credit_card_2",
+        # credit_card_1.pkl is an XGBoost artifact; prefer it for xgboost requests.
+        csv_model_candidates = {
+            "xgboost": ["credit_card_1", "credit_card_2"],
+            "knn": ["credit_card_1", "credit_card_2"],
+            "random_forest": ["credit_card_1", "credit_card_2"],
         }
-        model_name = csv_model_map.get(model_type, "credit_card_1")
+        model_candidates = csv_model_candidates.get(model_type, ["credit_card_1", "credit_card_2"])
         threshold = 0.5
-        try:
-            model = self.registry.load_model(model_name)
-        except FileNotFoundError:
-            logger.warning(f"Model {model_name} not found, using fallback")
+        model = None
+        model_name = None
+        for candidate_name in model_candidates:
+            try:
+                model = self.registry.load_model(candidate_name)
+                model_name = candidate_name
+                break
+            except FileNotFoundError:
+                logger.warning("Model %s not found, trying next candidate", candidate_name)
+                continue
+            except Exception as exc:
+                if isinstance(exc, ModuleNotFoundError) or "No module named" in str(exc):
+                    raise RuntimeError(
+                        f"Model artifact '{candidate_name}' requires missing dependency: {exc}. "
+                        "Please install backend dependencies and restart server."
+                    ) from exc
+                logger.warning("Model %s failed to load (%s), trying next candidate", candidate_name, exc)
+                continue
+
+        if model is None:
+            logger.warning("All credit-card model candidates failed for %s, using fallback model", model_type)
             model = self._get_fallback_model(model_type)
-        except Exception as exc:
-            logger.warning(
-                "Model %s failed to load (%s). Falling back to in-memory %s model.",
-                model_name,
-                exc,
-                model_type,
-            )
-            model = self._get_fallback_model(model_type)
+            model_name = f"fallback_{model_type}"
 
         if isinstance(model, dict) and "model" in model:
             if use_bundle_threshold:
@@ -646,28 +669,46 @@ class PredictionService:
         if threshold_override is not None:
             threshold = float(threshold_override)
         
-        feature_cols = [col for col in df.columns if col.lower() not in ["id", "class", "label", "is_fraud", "fraud"]]
+        excluded_columns = {"id", "class", "label", "is_fraud", "fraud", "target", "actual"}
+        expected_credit_card_columns = ["Time"] + [f"V{i}" for i in range(1, 29)] + ["Amount"]
+
+        if all(column in df.columns for column in expected_credit_card_columns):
+            feature_cols = expected_credit_card_columns
+        else:
+            feature_cols = [col for col in df.columns if str(col).strip().lower() not in excluded_columns]
+
         if not feature_cols:
             feature_cols = list(df.columns)[:30]
-            while len(df.columns) < 30:
-                df[str(len(df.columns))] = 0
-        
-        X = df[feature_cols].fillna(0).values
+
+        feature_df = df[feature_cols].copy()
+        for column in feature_df.columns:
+            feature_df[column] = pd.to_numeric(feature_df[column], errors="coerce")
+
+        X = feature_df.fillna(0.0).astype(float).values
         if X.shape[1] < 30:
             padding = np.zeros((X.shape[0], 30 - X.shape[1]))
             X = np.hstack([X, padding])
         X = X[:, :30]
         
         if hasattr(model, "predict_proba"):
-            probabilities = model.predict_proba(X)[:, 1]
-            predictions = (probabilities >= threshold).astype(int)
+            prob_fraud_raw = model.predict_proba(X)[:, 1].astype(float)
+            predictions = (prob_fraud_raw >= threshold).astype(int)
+            prob_fraud_for_confidence = self._temperature_scale_probabilities(
+                prob_fraud_raw,
+                self._CREDIT_CARD_CONFIDENCE_TEMPERATURE,
+            )
         else:
             predictions = model.predict(X)
-            probabilities = predictions.astype(float)
+            prob_fraud_raw = predictions.astype(float)
+            prob_fraud_for_confidence = prob_fraud_raw
         
         labels = ["Fraud" if p == 1 else "Legitimate" for p in predictions]
-        confidence_scores = probabilities.tolist()
-        uncertain_flags = [bool(p < 0.6 or p > 0.9) for p in confidence_scores]
+        prob_legitimate = 1.0 - prob_fraud_for_confidence
+        confidence_scores = np.where(predictions == 1, prob_fraud_for_confidence, prob_legitimate).astype(float).tolist()
+        uncertain_flags = [
+            bool(max(fraud, legit) < 0.6)
+            for fraud, legit in zip(prob_fraud_for_confidence.tolist(), prob_legitimate.tolist())
+        ]
         
         fraud_count = int(sum(predictions))
         total_count = len(predictions)
@@ -677,6 +718,7 @@ class PredictionService:
             "labels": labels,
             "confidence_scores": confidence_scores,
             "uncertain_flags": uncertain_flags,
+            "model_used": model_name,
             "summary_statistics": {
                 "total_count": total_count,
                 "fraud_count": fraud_count,
@@ -1171,6 +1213,62 @@ class PredictionService:
             "confidence_scores": [round(probability, 3)],
             "uncertain_flags": [uncertain],
             "suspicious_keywords": suspicious_keywords,
+        }
+
+    def predict_email_csv_batch(self, texts: list[str], model_type: str = "tfidf") -> Dict[str, Any]:
+        """Run vectorized phishing-email inference for a batch of texts."""
+        if not texts:
+            return {
+                "predictions": [],
+                "labels": [],
+                "confidence_scores": [],
+                "prob_fraud_scores": [],
+                "prob_legitimate_scores": [],
+                "uncertain_flags": [],
+                "model_used": "email",
+            }
+
+        normalized_texts = [str(text) for text in texts]
+
+        try:
+            email_bundle = self.registry.load_model("email")
+        except FileNotFoundError:
+            logger.warning("Model email not found, using fallback for CSV email inference")
+            email_bundle = None
+
+        threshold = 0.5
+        if isinstance(email_bundle, dict) and "vectorizer" in email_bundle and "model" in email_bundle:
+            vectorizer = email_bundle["vectorizer"]
+            model = email_bundle["model"]
+            threshold_candidate = email_bundle.get("threshold")
+            if isinstance(threshold_candidate, (int, float)):
+                threshold = float(threshold_candidate)
+            features = vectorizer.transform(normalized_texts)
+        else:
+            model = email_bundle if email_bundle is not None else self._get_fallback_model("logistic_regression")
+            feature_rows = [self._extract_text_features(text) for text in normalized_texts]
+            features = np.array(feature_rows)
+
+        if hasattr(model, "predict_proba"):
+            fraud_probs = model.predict_proba(features)[:, 1].astype(float)
+            predictions = (fraud_probs >= threshold).astype(int)
+        else:
+            predictions = np.array(model.predict(features), dtype=int)
+            fraud_probs = predictions.astype(float)
+
+        legit_probs = 1.0 - fraud_probs
+        confidence_scores = np.where(predictions == 1, fraud_probs, legit_probs)
+        labels = ["Fraud" if prediction == 1 else "Legitimate" for prediction in predictions.tolist()]
+        uncertain_flags = [bool(max(fraud, legit) < 0.6) for fraud, legit in zip(fraud_probs, legit_probs)]
+
+        return {
+            "predictions": predictions.astype(int).tolist(),
+            "labels": labels,
+            "confidence_scores": [round(float(value), 6) for value in confidence_scores.tolist()],
+            "prob_fraud_scores": [round(float(value), 6) for value in fraud_probs.tolist()],
+            "prob_legitimate_scores": [round(float(value), 6) for value in legit_probs.tolist()],
+            "uncertain_flags": uncertain_flags,
+            "model_used": "email" if model_type in {"tfidf", "random_forest", "distilbert"} else model_type,
         }
 
 
