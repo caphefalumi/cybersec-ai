@@ -1,8 +1,33 @@
 import { Link } from 'react-router-dom'
-import { useAuth0 } from '@auth0/auth0-react'
+
+const WORKER_URL = import.meta.env.VITE_WORKER_URL || 'https://cybersec-history-worker.dangduytoan13l.workers.dev'
+
+// Safe UTF-8 JWT Decoder
+import { Base64 } from 'js-base64';
+
+const robustJwtDecode = (token: string) => {
+  const base64Url = token.split('.')[1];
+  const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+  return JSON.parse(Base64.decode(base64));
+};
 
 export default function DashboardPage() {
-  const { user } = useAuth0()
+  const token = sessionStorage.getItem('google_jwt')
+  let user: any = null
+  if (token) {
+    try {
+      user = robustJwtDecode(token)
+    } catch (e) {
+      console.error('Failed to decode JWT', e);
+    }
+  }
+
+  // Resolve avatar: relative paths from R2 need the worker base URL prepended
+  const avatarSrc = user?.picture
+    ? user.picture.startsWith('/api/')
+      ? `${WORKER_URL}${user.picture}`
+      : user.picture
+    : null
 
   const features = [
     {
@@ -65,9 +90,9 @@ export default function DashboardPage() {
           </div>
           
           <div className="flex items-center gap-2 md:gap-3 bg-slate-100/80 backdrop-blur-md rounded-xl md:rounded-2xl p-2 md:p-2 pr-3 md:pr-4 border border-slate-200">
-            {user?.picture ? (
+            {avatarSrc ? (
               <img 
-                src={user.picture} 
+                src={avatarSrc} 
                 alt={user.name || 'User'}
                 className="w-8 md:w-10 h-8 md:h-10 rounded-lg md:rounded-xl object-cover ring-2 ring-cyan-500/50"
               />

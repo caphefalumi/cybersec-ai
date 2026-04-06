@@ -1,6 +1,22 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, Outlet } from 'react-router-dom';
-import { useAuth0 } from '@auth0/auth0-react';
+
+const WORKER_URL = import.meta.env.VITE_WORKER_URL || 'https://cybersec-history-worker.dangduytoan13l.workers.dev';
+
+const resolveAvatarUrl = (picture: string | undefined | null): string | null => {
+  if (!picture) return null;
+  return picture.startsWith('/api/') ? `${WORKER_URL}${picture}` : picture;
+};
+
+// Safe UTF-8 JWT Decoder
+import { Base64 } from 'js-base64';
+
+const robustJwtDecode = (token: string) => {
+  const base64Url = token.split('.')[1];
+  const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+  return JSON.parse(Base64.decode(base64));
+};
+
 import {
   HomeIcon,
   DocumentChartBarIcon,
@@ -67,16 +83,24 @@ export default function DashboardLayout() {
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const location = useLocation();
-  const { logout, user, getAccessTokenSilently } = useAuth0();
+
+  const token = sessionStorage.getItem('google_jwt');
+  let user: any = null;
+  if (token) {
+    try {
+      user = robustJwtDecode(token);
+    } catch (e) {
+      console.error('Failed to decode JWT', e);
+    }
+  }
 
   useEffect(() => {
-    const savedAvatar = localStorage.getItem('cybersec_avatar_url');
-    if (savedAvatar) {
-      setProfilePicture(savedAvatar);
-    } else if (user?.picture) {
-      setProfilePicture(user.picture);
+    // Always resolve from JWT picture (which is now always the R2 /api/ path)
+    const resolved = resolveAvatarUrl(user?.picture);
+    if (resolved) {
+      setProfilePicture(resolved);
     }
-  }, [user]);
+  }, [user?.picture]);
 
   const handleProfilePictureUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -95,7 +119,7 @@ export default function DashboardLayout() {
 
     setIsUploading(true);
     try {
-      const token = await getAccessTokenSilently();
+      if (!token) throw new Error('Not authenticated');
       const result = await uploadProfilePicture(file, token);
       const fullUrl = `${import.meta.env.VITE_WORKER_URL || 'https://cybersec-history-worker.dangduytoan13l.workers.dev'}${result.avatarUrl}`;
       setProfilePicture(fullUrl);
@@ -111,10 +135,11 @@ export default function DashboardLayout() {
 
   const handleSignOut = () => {
     setIsProfileOpen(false);
+    sessionStorage.removeItem('google_jwt');
     Object.keys(localStorage)
       .filter(k => k.startsWith('auth0.') || k === 'cybersec_avatar_url' || k === 'cybersec_google_avatar')
       .forEach(k => localStorage.removeItem(k));
-    logout({ logoutParams: { returnTo: window.location.origin } });
+    window.location.href = '/login';
   };
 
   const handleNavClick = () => {

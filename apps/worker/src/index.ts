@@ -23,6 +23,7 @@ type PredictionBody = {
 
 type PredictionRow = {
   id: string;
+  user_id: string | null;
   timestamp: string;
   input_type: string;
   model_used: string;
@@ -37,8 +38,10 @@ const app = new Hono<{ Bindings: Env }>();
 
 app.use('*', cors({
   origin: '*',
-  allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
-  allowHeaders: ['Content-Type'],
+  allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowHeaders: ['Content-Type', 'Authorization'],
+  exposeHeaders: ['Content-Length'],
+  maxAge: 86400,
 }));
 
 app.options('*', (c) => {
@@ -59,12 +62,99 @@ app.get('/health', (c) => {
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const MAX_SIZE = 2 * 1024 * 1024;
 const MAX_PREDICTIONS = 100;
+const JWT_SECRET = 'cybersec-super-secret-key-2026';
+
+import { sign, verify } from 'hono/jwt';
+
+// ── Auth Endpoints ─────────────────────────────────────────────────────────────
+
+app.post('/api/auth/google', async (c) => {
+  try {
+    const { token } = await c.req.json();
+    if (!token) return c.json({ error: 'Missing token' }, 400);
+
+    const payloadBase64 = token.split('.')[1];
+    // atob() is Latin-1 only; decode as UTF-8 to handle Vietnamese and other multi-byte chars
+    const base64 = payloadBase64.replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const payload = JSON.parse(new TextDecoder('utf-8').decode(bytes));
+    
+    const userId = payload.sub;
+    const email = payload.email;
+    const name = payload.name;
+    const googlePicture = payload.picture; // original Google CDN URL
+    
+    if (!userId || !email) {
+      return c.json({ error: 'Invalid token payload' }, 400);
+    }
+
+    // Helper: upload a URL to R2, returns the /api/profile/avatar/ path
+    const uploadToR2 = async (srcUrl: string): Promise<string | null> => {
+      try {
+        const picRes = await fetch(srcUrl);
+        if (!picRes.ok) return null;
+        const picData = await picRes.arrayBuffer();
+        const contentType = picRes.headers.get('content-type') || 'image/jpeg';
+        const ext = contentType.split('/')[1]?.split(';')[0] || 'jpg';
+        const fileName = `avatar-${userId}-${Date.now()}.${ext}`;
+        const key = `avatars/${fileName}`;
+        await c.env.AVATARS.put(key, picData, {
+          httpMetadata: { contentType },
+          customMetadata: { userId }
+        });
+        return `/api/profile/avatar/${fileName}`;
+      } catch (e) {
+        console.error('Avatar upload failed', e);
+        return null;
+      }
+    };
+    
+    let user: any = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first();
+    let avatarUrl: string = '';
+    
+    if (!user) {
+      // New user — upload Google picture to R2
+      avatarUrl = (googlePicture ? await uploadToR2(googlePicture) : null) ?? googlePicture ?? '';
+      await c.env.DB.prepare(
+        `INSERT INTO users (id, email, name, avatar_url) VALUES (?, ?, ?, ?)`
+      ).bind(userId, email, name, avatarUrl).run();
+      user = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first();
+    } else {
+      // Existing user — always use DB avatar_url
+      avatarUrl = (user as any).avatar_url || '';
+      // Migrate: if it's still a Google URL, upload to R2 and update DB
+      if (avatarUrl && !avatarUrl.startsWith('/api/')) {
+        const r2Url = await uploadToR2(avatarUrl);
+        if (r2Url) {
+          avatarUrl = r2Url;
+          await c.env.DB.prepare('UPDATE users SET avatar_url = ? WHERE id = ?')
+            .bind(avatarUrl, userId).run();
+          user = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first();
+        }
+      }
+    }
+    
+    const exp = Math.floor(Date.now() / 1000) + 2 * 24 * 60 * 60; // 2 days
+    const systemToken = await sign({
+      sub: userId,
+      user_id: userId,
+      email,
+      name,
+      picture: avatarUrl, // always /api/profile/avatar/... path
+      exp
+    }, JWT_SECRET, 'HS256');
+    
+    return c.json({ success: true, user, token: systemToken });
+  } catch (error: any) {
+    return c.json({ error: error.message }, 500);
+
+  }
+});
 
 // ── Profile Picture Endpoints ─────────────────────────────────────────────────────
 
 app.post('/api/profile/avatar', async (c) => {
   try {
-    const contentType = c.req.header('content-type') || '';
     const authHeader = c.req.header('authorization') || '';
     
     if (!authHeader.startsWith('Bearer ')) {
@@ -74,28 +164,36 @@ app.post('/api/profile/avatar', async (c) => {
     const token = authHeader.substring(7);
     let userId: string;
     try {
-      const payload = JSON.parse(atob(token.split('.')[1]));
-      userId = payload.sub || payload.user_id || 'anonymous';
+      const payload = await verify(token, JWT_SECRET, 'HS256');
+      userId = (payload.sub || payload.user_id || 'anonymous') as string;
     } catch {
-      userId = 'anonymous';
+      return c.json({ error: 'Invalid or expired token' }, 401);
     }
     
-    const contentLength = parseInt(c.req.header('content-length') || '0');
-    if (contentLength > MAX_SIZE) {
+    // Parse multipart/form-data sent by the frontend
+    const formData = await c.req.formData();
+    const file = formData.get('avatar') as File | null;
+
+    if (!file) {
+      return c.json({ error: 'No avatar file provided (expected field name: avatar)' }, 400);
+    }
+
+    if (file.size > MAX_SIZE) {
       return c.json({ error: 'File too large. Maximum size is 2MB' }, 400);
     }
-    
-    const body = await c.req.arrayBuffer();
-    const mimeType = contentType.split(';')[0].trim().toLowerCase();
-    
+
+    const mimeType = file.type.split(';')[0].trim().toLowerCase();
+
     if (!ALLOWED_TYPES.includes(mimeType)) {
-      return c.json({ error: 'Invalid file type. Allowed: JPEG, PNG, WebP, GIF' }, 400);
+      return c.json({ error: `Invalid file type: ${mimeType}. Allowed: JPEG, PNG, WebP, GIF` }, 400);
     }
     
-    const ext = mimeType.split('/')[1];
+    const ext = mimeType.split('/')[1] || 'png';
     const fileName = `avatar-${userId}-${Date.now()}.${ext}`;
     const key = `avatars/${fileName}`;
     
+    const body = await file.arrayBuffer();
+
     await c.env.AVATARS.put(key, body, {
       httpMetadata: {
         contentType: mimeType,
@@ -105,6 +203,15 @@ app.post('/api/profile/avatar', async (c) => {
         uploadedAt: new Date().toISOString(),
       }
     });
+
+    // Update avatar_url in users table
+    try {
+      await c.env.DB.prepare('UPDATE users SET avatar_url = ? WHERE id = ?')
+        .bind(`/api/profile/avatar/${fileName}`, userId)
+        .run();
+    } catch (e) {
+      console.error('Failed to update avatar_url in DB:', e);
+    }
     
     const avatarUrl = `/api/profile/avatar/${fileName}`;
     
@@ -155,10 +262,10 @@ app.delete('/api/profile/avatar', async (c) => {
     const token = authHeader.substring(7);
     let userId: string;
     try {
-      const payload = JSON.parse(atob(token.split('.')[1]));
-      userId = payload.sub || payload.user_id || 'anonymous';
+      const payload = await verify(token, JWT_SECRET, 'HS256');
+      userId = (payload.sub || payload.user_id || 'anonymous') as string;
     } catch {
-      return c.json({ error: 'Invalid token' }, 401);
+      return c.json({ error: 'Invalid or expired token' }, 401);
     }
     
     const prefix = `avatars/avatar-${userId}-`;
@@ -184,8 +291,23 @@ app.get('/api/predictions', async (c) => {
   const endDate = c.req.query('end_date');
   const offset = (page - 1) * limit;
 
+  // Auth: get user_id from JWT
+  let user_id: string | null = null;
+  const authHeader = c.req.header('authorization') || '';
+  if (authHeader.startsWith('Bearer ')) {
+    try {
+      const payload = await verify(authHeader.substring(7), JWT_SECRET, 'HS256');
+      user_id = (payload.sub || payload.user_id) as string | null;
+    } catch {}
+  }
+
   let query = 'SELECT * FROM predictions WHERE 1=1';
   const params: (string | number)[] = [];
+
+  if (user_id) {
+    query += ' AND user_id = ?';
+    params.push(user_id);
+  }
 
   if (inputType) {
     query += ' AND input_type = ?';
@@ -212,6 +334,15 @@ app.get('/api/predictions', async (c) => {
 app.get('/api/predictions/:id', async (c) => {
   const id = c.req.param('id');
 
+  const authHeader = c.req.header('authorization') || '';
+  let user_id: string | null = null;
+  if (authHeader.startsWith('Bearer ')) {
+    try {
+      const payload = await verify(authHeader.substring(7), JWT_SECRET, 'HS256');
+      user_id = (payload.sub || payload.user_id) as string | null;
+    } catch {}
+  }
+
   const row = await c.env.DB.prepare(
     'SELECT * FROM predictions WHERE id = ?'
   ).bind(id).first() as PredictionRow | null;
@@ -220,10 +351,27 @@ app.get('/api/predictions/:id', async (c) => {
     return c.json({ error: `Prediction '${id}' not found`, status_code: 404 }, 404);
   }
 
+  if (user_id && row.user_id !== user_id) {
+    return c.json({ error: 'Not authorized', status_code: 403 }, 403);
+  }
+
   return c.json(deserialize(row));
 });
 
 app.post('/api/predictions', async (c) => {
+  const authHeader = c.req.header('authorization') || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    return c.json({ error: 'Missing authorization', status_code: 401 }, 401);
+  }
+
+  let user_id: string;
+  try {
+    const payload = await verify(authHeader.substring(7), JWT_SECRET, 'HS256');
+    user_id = (payload.sub || payload.user_id) as string;
+  } catch {
+    return c.json({ error: 'Invalid or expired token', status_code: 401 }, 401);
+  }
+
   let body: PredictionBody;
 
   try {
@@ -248,10 +396,11 @@ app.post('/api/predictions', async (c) => {
   const ts = timestamp || new Date().toISOString();
 
   await c.env.DB.prepare(
-    `INSERT INTO predictions (id, timestamp, input_type, model_used, result_summary, metadata, confidence_avg, uncertain_count)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO predictions (id, user_id, timestamp, input_type, model_used, result_summary, metadata, confidence_avg, uncertain_count)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
     id,
+    user_id,
     ts,
     input_type,
     model_used,
@@ -281,17 +430,53 @@ app.post('/api/predictions', async (c) => {
 app.delete('/api/predictions/:id', async (c) => {
   const id = c.req.param('id');
 
+  const authHeader = c.req.header('authorization') || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    return c.json({ error: 'Missing authorization', status_code: 401 }, 401);
+  }
+
+  let user_id: string;
+  try {
+    const payload = await verify(authHeader.substring(7), JWT_SECRET, 'HS256');
+    user_id = (payload.sub || payload.user_id) as string;
+  } catch {
+    return c.json({ error: 'Invalid or expired token', status_code: 401 }, 401);
+  }
+
   const existing = await c.env.DB.prepare(
-    'SELECT id FROM predictions WHERE id = ?'
-  ).bind(id).first();
+    'SELECT id, user_id FROM predictions WHERE id = ?'
+  ).bind(id).first() as { id: string; user_id: string | null } | null;
 
   if (!existing) {
     return c.json({ error: `Prediction '${id}' not found`, status_code: 404 }, 404);
   }
 
+  if (existing.user_id !== user_id) {
+    return c.json({ error: 'Not authorized', status_code: 403 }, 403);
+  }
+
   await c.env.DB.prepare('DELETE FROM predictions WHERE id = ?').bind(id).run();
 
   return new Response(null, { status: 204 });
+});
+
+app.delete('/api/predictions', async (c) => {
+  const authHeader = c.req.header('authorization') || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    return c.json({ error: 'Missing authorization', status_code: 401 }, 401);
+  }
+
+  let user_id: string;
+  try {
+    const payload = await verify(authHeader.substring(7), JWT_SECRET, 'HS256');
+    user_id = (payload.sub || payload.user_id) as string;
+  } catch {
+    return c.json({ error: 'Invalid or expired token', status_code: 401 }, 401);
+  }
+
+  const result = await c.env.DB.prepare('DELETE FROM predictions WHERE user_id = ?').bind(user_id).run();
+
+  return c.json({ success: true, deleted: result.meta?.changes ?? 0 });
 });
 
 function deserialize(row: PredictionRow) {

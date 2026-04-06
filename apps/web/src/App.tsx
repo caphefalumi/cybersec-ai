@@ -1,6 +1,6 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
-import { useAuth0 } from '@auth0/auth0-react'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { jwtDecode } from 'jwt-decode'
 import ErrorBoundary from './components/ErrorBoundary'
 import LoginPage from './pages/LoginPage'
 import DashboardLayout from './components/DashboardLayout'
@@ -17,27 +17,34 @@ interface ProtectedRouteProps {
 }
 
 function ProtectedRoute({ children }: ProtectedRouteProps) {
-  const { isAuthenticated, isLoading, getAccessTokenSilently, loginWithRedirect } = useAuth0()
-  const initRef = useRef(false)
+  const [isVerifying, setIsVerifying] = useState(true)
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
 
   useEffect(() => {
-    if (initRef.current) return
-    initRef.current = true
-
-    if (isAuthenticated && !isLoading) {
-      getAccessTokenSilently()
-        .catch((error) => {
-          if (error?.error === 'invalid_grant' || error?.error === 'missing_refresh_token') {
-            Object.keys(localStorage)
-              .filter(k => k.startsWith('auth0.'))
-              .forEach(k => localStorage.removeItem(k))
-            loginWithRedirect()
-          }
-        })
+    const token = sessionStorage.getItem('google_jwt')
+    if (!token) {
+      setIsAuthenticated(false)
+      setIsVerifying(false)
+      return
     }
-  }, [isAuthenticated, isLoading, getAccessTokenSilently, loginWithRedirect])
+    try {
+      const decoded: any = jwtDecode(token)
+      if (decoded && typeof decoded === 'object' && decoded.exp) {
+        if (decoded.exp * 1000 > Date.now()) {
+          setIsAuthenticated(true)
+        } else {
+          sessionStorage.removeItem('google_jwt')
+        }
+      } else {
+        sessionStorage.removeItem('google_jwt')
+      }
+    } catch {
+      sessionStorage.removeItem('google_jwt')
+    }
+    setIsVerifying(false)
+  }, [])
 
-  if (isLoading) {
+  if (isVerifying) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
@@ -48,7 +55,7 @@ function ProtectedRoute({ children }: ProtectedRouteProps) {
     )
   }
 
-  if (!isAuthenticated) {
+  if (isAuthenticated === false) {
     return <Navigate to="/login" replace />
   }
 
@@ -83,4 +90,4 @@ function App() {
   )
 }
 
-export default App
+export default App

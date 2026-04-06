@@ -1,5 +1,5 @@
 import axios, { type AxiosInstance, type AxiosError, type AxiosResponse } from 'axios';
-import type { PredictionResult, UploadResponse, ChatMessage } from '../types';
+import type { PredictionResult, UploadResponse } from '../types';
 
 const DEFAULT_API_TIMEOUT_MS = 120000;
 const UPLOAD_REQUEST_TIMEOUT_MS = 900000;
@@ -13,9 +13,25 @@ export const api: AxiosInstance = axios.create({
 });
 
 export const workerApi: AxiosInstance = axios.create({
-  baseURL: import.meta.env.VITE_WORKER_URL || 'https://cybersec-backend.toandang13.workers.dev',
+  baseURL: import.meta.env.VITE_WORKER_URL || 'https://cybersec-history-worker.dangduytoan13l.workers.dev',
   timeout: DEFAULT_API_TIMEOUT_MS,
   headers: { 'Content-Type': 'application/json' },
+});
+
+api.interceptors.request.use((config) => {
+  const token = sessionStorage.getItem('google_jwt');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+workerApi.interceptors.request.use((config) => {
+  const token = sessionStorage.getItem('google_jwt');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
 });
 
 function handleResponseError(error: AxiosError<{ error?: string; detail?: string; message?: string }>) {
@@ -99,12 +115,64 @@ export const getUploadJobResult = async (jobId: string): Promise<UploadResponse>
   const response = await api.get(`/api/upload/jobs/${jobId}/result`, {
     timeout: UPLOAD_JOB_RESULT_TIMEOUT_MS,
   });
-  return response.data;
+  const data: UploadResponse = response.data;
+  
+  try {
+    const id = crypto.randomUUID();
+    await workerApi.post('/api/predictions', {
+      id,
+      timestamp: new Date().toISOString(),
+      input_type: 'csv',
+      model_used: data.model_type || 'unknown',
+      result_summary: {
+        total_rows: data.prediction_frame_total_rows || 0,
+        accuracy: data.metrics?.accuracy,
+        f1_score: data.metrics?.f1_score
+      },
+      metadata: {
+        filename: data.filename,
+        task_type: data.task_type
+      },
+      confidence_avg: null
+    });
+  } catch (error) {
+    console.error('Failed to save CSV prediction to history', error);
+  }
+  
+  return data;
 };
 
 export const predictURL = async (url: string, modelType: string = 'xgboost'): Promise<PredictionResult> => {
   const response = await api.post('/api/predict/url', { url, model_type: modelType });
-  return response.data;
+  const result: PredictionResult = response.data;
+  
+  try {
+    const id = crypto.randomUUID();
+    await workerApi.post('/api/predictions', {
+      id,
+      timestamp: new Date().toISOString(),
+      input_type: 'url',
+      model_used: result.model_type || modelType,
+      result_summary: {
+        prediction: result.prediction,
+        confidence: result.confidence,
+        is_phishing: result.is_phishing,
+        risk_level: result.risk_level
+      },
+      metadata: {
+        url,
+        prob_fraud: result.prob_fraud,
+        prob_legitimate: result.prob_legitimate,
+        analysis: result.analysis
+      },
+      confidence_avg: result.confidence,
+      uncertain_count: result.is_uncertain ? 1 : 0
+    });
+  } catch (error) {
+    console.error('Failed to save URL prediction to history', error);
+  }
+
+  return result;
 };
 
 export const predictText = async (text: string, inputType: string = 'email'): Promise<PredictionResult> => {
@@ -112,7 +180,36 @@ export const predictText = async (text: string, inputType: string = 'email'): Pr
     text,
     input_type: inputType,
   });
-  return response.data;
+  const result: PredictionResult = response.data;
+
+  try {
+    const id = crypto.randomUUID();
+    await workerApi.post('/api/predictions', {
+      id,
+      timestamp: new Date().toISOString(),
+      input_type: 'text',
+      model_used: result.model_type || 'distilbert',
+      result_summary: {
+        prediction: result.prediction,
+        confidence: result.confidence,
+        is_phishing: result.is_phishing,
+        risk_level: result.risk_level
+      },
+      metadata: {
+        original_type: inputType,
+        text_preview: text.substring(0, 80),
+        prob_fraud: result.prob_fraud,
+        prob_legitimate: result.prob_legitimate,
+        analysis: result.analysis
+      },
+      confidence_avg: result.confidence,
+      uncertain_count: result.is_uncertain ? 1 : 0
+    });
+  } catch (error) {
+    console.error('Failed to save Text prediction to history', error);
+  }
+
+  return result;
 };
 
 export const getPredictions = async (page: number = 1, limit: number = 20, inputType?: string | null, startDate?: string | null, endDate?: string | null) => {
@@ -135,11 +232,8 @@ export const deletePrediction = async (id: string) => {
   return response.data;
 };
 
-export const sendChatMessage = async (message: string, history: ChatMessage[] = []) => {
-  const response = await workerApi.post('/api/chatbot', {
-    message,
-    history,
-  });
+export const clearAllPredictions = async (): Promise<{ success: boolean; deleted: number }> => {
+  const response = await workerApi.delete('/api/predictions');
   return response.data;
 };
 
@@ -153,9 +247,13 @@ export const streamChatMessage = async (
   onChunk?: (chunk: string) => void,
   onDone?: (data: StreamData) => void
 ) => {
+  const token = sessionStorage.getItem('google_jwt');
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
   const response = await fetch(`${import.meta.env.VITE_WORKER_URL || 'https://cybersec-history-worker.dangduytoan13l.workers.dev'}/api/chatbot/stream`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ message, history: [] }),
   });
 
