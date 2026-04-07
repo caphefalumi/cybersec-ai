@@ -106,6 +106,8 @@ jobs:
           else
             bun install
           fi
+
+      - name: Run lint
         run: |
           if [ "${{ matrix.app }}" == "web" ]; then
             bun run lint
