@@ -42,8 +42,8 @@ function ChatbotPage() {
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [editValue, setEditValue] = useState('')
 
+  const chatContainerRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const messagesEndRef = useRef<HTMLDivElement>(null)
 
   const hasMessages = messages.length > 0
 
@@ -55,7 +55,13 @@ function ChatbotPage() {
   }, [inputValue])
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    const container = chatContainerRef.current
+    if (!container) return
+
+    container.scrollTo({
+      top: container.scrollHeight,
+      behavior: 'smooth'
+    })
   }, [messages, streamingContent])
 
   useEffect(() => {
@@ -113,7 +119,7 @@ function ChatbotPage() {
           fullResponse += chunk
           setStreamingContent(fullResponse)
         },
-        () => {}
+        () => { }
       )
 
       const assistantMessage: Message = {
@@ -195,8 +201,8 @@ function ChatbotPage() {
   }
 
   return (
-    <div className="relative flex flex-col h-[calc(100vh-64px)] bg-white">
-      <div className="flex-1 overflow-y-auto pb-32">
+    <div ref={chatContainerRef} className="relative flex flex-col h-[calc(100vh-64px)] overflow-y-auto bg-white">
+      <div className="flex-1 pb-32">
         <div className="max-w-3xl mx-auto px-4 py-6">
           {!hasMessages && !isLoading ? (
             <div className="flex flex-col items-center justify-center min-h-[calc(100vh-280px)]">
@@ -326,9 +332,8 @@ function ChatbotPage() {
                         </div>
                       )}
                     </div>
-                    <div className={`flex items-center gap-2 mt-2 text-xs text-gray-500 ${
-                      msg.role === 'user' ? 'justify-end' : 'justify-start'
-                    }`}>
+                    <div className={`flex items-center gap-2 mt-2 text-xs text-gray-500 ${msg.role === 'user' ? 'justify-end' : 'justify-start'
+                      }`}>
                       <span>{formatTime(msg.timestamp)}</span>
                       {msg.role === 'user' && <CheckIcon className="w-3 h-3 text-green-500" />}
                     </div>
@@ -385,8 +390,6 @@ function ChatbotPage() {
                   </div>
                 </div>
               )}
-
-              <div ref={messagesEndRef} />
             </div>
           )}
         </div>
@@ -394,7 +397,7 @@ function ChatbotPage() {
 
       <div className="absolute bottom-0 left-0 right-0 bg-white border-t border-gray-200 p-4">
         <div className="max-w-3xl mx-auto">
-          <div className="relative bg-white border-2 border-gray-200 rounded-2xl focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 transition-all duration-200">
+          <div className="relative bg-white border-gray-200 rounded-2xl focus-within:border-primary transition-all duration-200">
             <textarea
               ref={textareaRef}
               value={inputValue}
@@ -407,7 +410,7 @@ function ChatbotPage() {
                 }
               }}
               placeholder="Ask about security threats..."
-              className="w-full px-4 py-3 pr-12 resize-none rounded-2xl focus:outline-none text-sm md:text-base min-h-[48px] max-h-[200px]"
+              className="w-full px-4 py-3 pr-12 resize-none rounded-2xl focus:outline-none focus-visible:outline-none text-sm md:text-base min-h-[48px] max-h-[200px]"
               rows={1}
               disabled={isLoading}
               autoFocus
