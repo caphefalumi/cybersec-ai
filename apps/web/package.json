@@ -7,7 +7,17 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "lint:ox": "oxlint",
+    "format": "oxfmt --write src/",
+    "format:check": "oxfmt --check src/",
+    "preview": "vite preview",
+    "test": "bun test tests/services/ tests/types/",
+    "test:watch": "bun test --watch",
+    "test:coverage": "bun test --coverage",
+    "vitest": "vitest",
+    "vitest:run": "vitest run",
+    "playwright": "playwright",
+    "playwright:install": "playwright install"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",

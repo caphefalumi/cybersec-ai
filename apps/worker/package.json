@@ -8,7 +8,14 @@
     "deploy": "wrangler deploy",
     "db:create": "wrangler d1 create cybersec-history",
     "db:migrate": "wrangler d1 execute cybersec-history --file=./schema.sql",
-    "db:migrate:remote": "wrangler d1 execute cybersec-history --remote --file=./schema.sql"
+    "db:migrate:remote": "wrangler d1 execute cybersec-history --remote --file=./schema.sql",
+    "lint": "oxlint",
+    "lint:ox": "oxlint",
+    "format": "oxfmt --write src/",
+    "format:check": "oxfmt --check src/",
+    "test": "bun test",
+    "test:watch": "bun test --watch",
+    "test:coverage": "bun test --coverage"
   },
   "dependencies": {
     "ai": "^6.0.146",
