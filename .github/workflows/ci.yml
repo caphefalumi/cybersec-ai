@@ -21,7 +21,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-
   format:
     name: Format Check
     runs-on: ubuntu-latest
@@ -39,24 +38,23 @@ jobs:
             ~/.bun/install/cache
             apps/web/node_modules
             apps/worker/node_modules
-          key: ${{ runner.os }}-bun-${{ hashFiles('apps/web/package.json', 'apps/worker/package.json') }}
-          restore-keys: |
-            ${{ runner.os }}-bun-
+          key: ${{ runner.os }}-bun-format-${{ hashFiles('apps/web/package.json', 'apps/worker/package.json') }}
+          restore-keys: ${{ runner.os }}-bun-format-
 
-      - name: Install and check web
+      - name: Check web formatting
+        working-directory: apps/web
         run: |
-          cd apps/web
           bun install
-          bunx oxfmt --check src/ tests/
+          bun run format:check
 
-      - name: Install and check worker
+      - name: Check worker formatting
+        working-directory: apps/worker
         run: |
-          cd apps/worker
           bun install
-          bunx oxfmt --check src/
+          bun run format:check
 
   lint:
-    name: Lint
+    name: Lint / ${{ matrix.app }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -68,7 +66,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Bun (TypeScript apps)
+      - name: Setup Bun
         if: matrix.app != 'backend'
         uses: oven-sh/setup-bun@v2
         with:
@@ -82,16 +80,15 @@ jobs:
             ~/.bun/install/cache
             apps/${{ matrix.app }}/node_modules
           key: ${{ runner.os }}-bun-${{ matrix.app }}-${{ hashFiles(format('apps/{0}/package.json', matrix.app)) }}
-          restore-keys: |
-            ${{ runner.os }}-bun-${{ matrix.app }}-
+          restore-keys: ${{ runner.os }}-bun-${{ matrix.app }}-
 
-      - name: Setup Python (Backend)
+      - name: Setup Python
         if: matrix.app == 'backend'
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Install uv (Backend)
+      - name: Setup uv
         if: matrix.app == 'backend'
         uses: astral-sh/setup-uv@v4
         with:
@@ -106,19 +103,19 @@ jobs:
             bun install
           fi
 
-      - name: Run linters
+      - name: Run lint
         run: |
           if [ "${{ matrix.app }}" == "web" ]; then
             bun run lint
-            bunx oxlint
+            bun run lint:ox
           elif [ "${{ matrix.app }}" == "worker" ]; then
-            bunx oxlint
+            bun run lint
           else
             uv run ruff check .
           fi
 
   test:
-    name: Test
+    name: Test / ${{ matrix.app }}
     runs-on: ubuntu-latest
     needs: lint
     strategy:
@@ -131,7 +128,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Bun (TypeScript apps)
+      - name: Setup Bun
         if: matrix.app != 'backend'
         uses: oven-sh/setup-bun@v2
         with:
@@ -145,16 +142,15 @@ jobs:
             ~/.bun/install/cache
             apps/${{ matrix.app }}/node_modules
           key: ${{ runner.os }}-bun-${{ matrix.app }}-${{ hashFiles(format('apps/{0}/package.json', matrix.app)) }}
-          restore-keys: |
-            ${{ runner.os }}-bun-${{ matrix.app }}-
+          restore-keys: ${{ runner.os }}-bun-${{ matrix.app }}-
 
-      - name: Setup Python (Backend)
+      - name: Setup Python
         if: matrix.app == 'backend'
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Install uv (Backend)
+      - name: Setup uv
         if: matrix.app == 'backend'
         uses: astral-sh/setup-uv@v4
         with:
@@ -172,10 +168,9 @@ jobs:
       - name: Run tests
         run: |
           if [ "${{ matrix.app }}" == "web" ]; then
-            bun test tests/services/ tests/types/
-            bun run vitest:run
+            bun run test
           elif [ "${{ matrix.app }}" == "worker" ]; then
-            bun test
+            bun run test
           else
             uv run pytest tests/ -v --tb=short
           fi
@@ -189,7 +184,7 @@ jobs:
           retention-days: 7
 
   build:
-    name: Build
+    name: Build / ${{ matrix.app }}
     runs-on: ubuntu-latest
     needs: test
     strategy:
@@ -213,8 +208,7 @@ jobs:
             ~/.bun/install/cache
             apps/${{ matrix.app }}/node_modules
           key: ${{ runner.os }}-bun-${{ matrix.app }}-${{ hashFiles(format('apps/{0}/package.json', matrix.app)) }}
-          restore-keys: |
-            ${{ runner.os }}-bun-${{ matrix.app }}-
+          restore-keys: ${{ runner.os }}-bun-${{ matrix.app }}-
 
       - name: Install dependencies
         run: bun install
@@ -241,5 +235,4 @@ jobs:
     if: always()
     steps:
       - name: Check all jobs
-        run: |
-          echo "All CI jobs completed"
+        run: echo "All CI jobs completed"

@@ -24,63 +24,62 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-
-  deploy:
-    name: Deploy
+  deploy-web:
+    name: Deploy Web
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - app: web
-            platform: vercel
-          - app: worker
-            platform: cloudflare
     defaults:
       run:
-        working-directory: apps/${{ matrix.app }}
+        working-directory: apps/web
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Node.js (Web)
-        if: matrix.app == 'web'
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      - name: Setup Bun (Worker)
-        if: matrix.app == 'worker'
-        uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
 
-      - name: Cache dependencies
+      - name: Cache bun dependencies
         uses: actions/cache@v4
         with:
           path: |
-            ~/.npm
             ~/.bun/install/cache
-            apps/${{ matrix.app }}/node_modules
-          key: ${{ runner.os }}-${{ matrix.app }}-${{ hashFiles(format('apps/{0}/package*.json', matrix.app)) }}
-          restore-keys: |
-            ${{ runner.os }}-${{ matrix.app }}-
+            apps/web/node_modules
+          key: ${{ runner.os }}-bun-web-${{ hashFiles('apps/web/package.json') }}
+          restore-keys: ${{ runner.os }}-bun-web-
 
-      - name: Install dependencies (Web)
-        if: matrix.app == 'web'
-        run: npm ci
-
-      - name: Install dependencies (Worker)
-        if: matrix.app == 'worker'
+      - name: Install dependencies
         run: bun install
 
       - name: Deploy to Vercel
-        if: matrix.app == 'web'
-        run: npx vercel --prod --token=$VERCEL_TOKEN --yes
+        run: bunx vercel --prod --token=$VERCEL_TOKEN --yes
         env:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
 
+  deploy-worker:
+    name: Deploy Worker
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/worker
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Cache bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.bun/install/cache
+            apps/worker/node_modules
+          key: ${{ runner.os }}-bun-worker-${{ hashFiles('apps/worker/package.json') }}
+          restore-keys: ${{ runner.os }}-bun-worker-
+
+      - name: Install dependencies
+        run: bun install
+
       - name: Deploy to Cloudflare Workers
-        if: matrix.app == 'worker'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -88,19 +87,15 @@ jobs:
           command: deploy --env production
           workingDirectory: apps/worker
 
-      - name: Deployment summary
-        run: |
-          echo "${{ matrix.app }} deployed to ${{ matrix.platform }}"
-
   notify:
     name: Deployment Status
     runs-on: ubuntu-latest
-    needs: deploy
+    needs: [deploy-web, deploy-worker]
     if: always()
     steps:
       - name: Check deployment results
         run: |
-          if [[ "${{ needs.deploy.result }}" == "success" ]]; then
+          if [[ "${{ needs.deploy-web.result }}" == "success" && "${{ needs.deploy-worker.result }}" == "success" ]]; then
             echo "All deployments successful!"
           else
             echo "Deployment failed!"
