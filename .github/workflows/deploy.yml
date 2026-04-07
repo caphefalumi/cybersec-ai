@@ -80,7 +80,7 @@ jobs:
         run: bun install
 
       - name: Deploy to Cloudflare Workers
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -115,4 +115,5 @@ jobs:
             echo "One or more deployments failed. Please check the logs for details." >> $GITHUB_STEP_SUMMARY
             exit 1
           fi
+
 

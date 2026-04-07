@@ -32,7 +32,7 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
 
@@ -41,12 +41,12 @@ jobs:
           bun-version: latest
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v4
+        uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
 
@@ -127,13 +127,13 @@ jobs:
 
       - name: Setup Python
         if: matrix.app == 'backend'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
       - name: Setup uv
         if: matrix.app == 'backend'
-        uses: astral-sh/setup-uv@v4
+        uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
           cache-dependency-glob: apps/backend/uv.lock
@@ -188,13 +188,13 @@ jobs:
 
       - name: Setup Python
         if: matrix.app == 'backend'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
       - name: Setup uv
         if: matrix.app == 'backend'
-        uses: astral-sh/setup-uv@v4
+        uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
           cache-dependency-glob: apps/backend/uv.lock
@@ -288,4 +288,6 @@ jobs:
             echo "" >> $GITHUB_STEP_SUMMARY
             echo "All CI checks passed successfully." >> $GITHUB_STEP_SUMMARY
           fi
+
+
 
