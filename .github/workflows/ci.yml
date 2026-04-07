@@ -22,14 +22,19 @@ concurrency:
 
 jobs:
   format:
-    name: Format Check
+    name: Format Code
     runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "22"
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -45,17 +50,35 @@ jobs:
           key: ${{ runner.os }}-bun-format-${{ hashFiles('apps/web/package.json', 'apps/worker/package.json') }}
           restore-keys: ${{ runner.os }}-bun-format-
 
-      - name: Check web formatting
+      - name: Format web
         working-directory: apps/web
         run: |
           bun install
-          bun run format:check
+          bun run format
 
-      - name: Check worker formatting
+      - name: Format worker
         working-directory: apps/worker
         run: |
           bun install
-          bun run format:check
+          bun run format
+
+      - name: Check for changes
+        id: changes
+        run: |
+          if git diff --quiet; then
+            echo "has_changes=false" >> $GITHUB_OUTPUT
+          else
+            echo "has_changes=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Commit and push changes
+        if: steps.changes.outputs.has_changes == 'true'
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add -A
+          git commit -m "chore: apply oxfmt formatting "
+          git push
 
   lint:
     name: Lint / ${{ matrix.app }}
