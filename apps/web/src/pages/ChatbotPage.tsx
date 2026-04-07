@@ -1,4 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import {
   SparklesIcon,
   PaperAirplaneIcon,
@@ -297,7 +299,7 @@ function ChatbotPage() {
                           <textarea
                             value={editValue}
                             onChange={(e) => setEditValue(e.target.value)}
-                            className="w-full p-3 bg-white/10 border border-white/20 rounded-lg text-white placeholder-white/50 resize-none focus:outline-none focus:ring-2 focus:ring-white/30"
+                            className="w-full p-3 bg-white border border-gray-200 rounded-lg text-gray-800 placeholder-gray-400 resize-none focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
                             rows={3}
                             autoFocus
                           />
@@ -317,9 +319,11 @@ function ChatbotPage() {
                           </div>
                         </div>
                       ) : (
-                        <p className="text-sm md:text-base leading-relaxed whitespace-pre-wrap break-words">
-                          {msg.content}
-                        </p>
+                        <div className="text-sm md:text-base leading-relaxed break-words">
+                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                            {msg.content}
+                          </ReactMarkdown>
+                        </div>
                       )}
                     </div>
                     <div className={`flex items-center gap-2 mt-2 text-xs text-gray-500 ${
@@ -345,10 +349,12 @@ function ChatbotPage() {
                       className="bg-white text-gray-800 p-4 shadow-sm"
                       style={{ borderRadius: '1.25rem 1.25rem 1.25rem 0.25rem' }}
                     >
-                      <p className="text-sm md:text-base leading-relaxed whitespace-pre-wrap break-words">
-                        {streamingContent}
+                      <div className="text-sm md:text-base leading-relaxed break-words">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          {streamingContent}
+                        </ReactMarkdown>
                         <span className="inline-block w-2 h-4 ml-1 bg-primary animate-pulse" />
-                      </p>
+                      </div>
                     </div>
                   </div>
                 </div>

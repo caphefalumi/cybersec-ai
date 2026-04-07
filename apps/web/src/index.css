@@ -307,6 +307,15 @@ html {
     inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Gradient Utilities */
 .gradient-card {
   background: linear-gradient(135deg, #FFFFFF 0%, #F0F9FF 100%);

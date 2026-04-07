@@ -164,8 +164,8 @@ export default function DashboardLayout() {
         ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'} 
         lg:translate-x-0
         ${isSidebarExpanded ? 'lg:w-64' : 'lg:w-20'}
-        fixed lg:relative z-50 
-        w-64 h-full
+        fixed lg:sticky top-0 z-50 
+        w-64 h-screen
         bg-surface border-r border-sky-100 
         transition-all duration-300 
         flex flex-col 
@@ -187,7 +187,7 @@ export default function DashboardLayout() {
           </button>
         </div>
 
-        <nav className="flex-1 p-4 overflow-y-auto">
+        <nav className="flex-1 p-4">
           {navSections.map((section, sectionIndex) => (
             <div key={section.title} className={sectionIndex > 0 ? 'mt-6' : ''}>
               <div className={`px-4 mb-2 ${isSidebarExpanded ? 'block' : 'block lg:hidden'}`}>
