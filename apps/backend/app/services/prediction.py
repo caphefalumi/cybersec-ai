@@ -905,8 +905,6 @@ class PredictionService:
                 url_char_prob=url_char_prob,
                 continuation_rate=char_continuation_rate,
             )
-            
-            logger.info(f"DistilBERT tokenizing: {url_with_features}")
 
             inputs = self._distilbert_tokenizer(
                 url_with_features,

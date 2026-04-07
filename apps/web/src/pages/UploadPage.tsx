@@ -329,11 +329,6 @@ function UploadPage() {
                         Rows: {jobStatus.progress.rows_processed || 0}/{jobStatus.progress.rows_total}
                       </p>
                     ) : null}
-                    {jobStatus?.progress?.batches_total ? (
-                      <p className="text-xs text-text-muted mt-1">
-                        Batches: {jobStatus.progress.batches_processed || 0}/{jobStatus.progress.batches_total}
-                      </p>
-                    ) : null}
                   </div>
                 )}
               </div>
