@@ -70,6 +70,28 @@ function formatRiskNumber(value: number, decimals: number = 6): string {
   });
 }
 
+function formatModelUsedLabel(modelUsed?: string): string {
+  if (!modelUsed) return '';
+
+  const modelLabels: Record<string, string> = {
+    PhiUSIILPhishingURL_xgboost: 'XGBoost',
+    xgboost: 'XGBoost',
+    PhiUSIILPhishingURL_random_forest: 'Random Forest',
+    random_forest: 'Random Forest',
+    fallback_random_forest: 'Random Forest (Fallback)',
+    distilbert: 'DistilBERT',
+    distilbert_sms: 'DistilBERT',
+    distilbert_email: 'DistilBERT',
+    tinybert_sms: 'TinyBERT',
+    tinybert: 'TinyBERT',
+    electra_small_discriminator_sms: 'ELECTRA Small',
+    electra_small_discriminator: 'ELECTRA Small',
+    tfidf: 'TF-IDF',
+  };
+
+  return modelLabels[modelUsed] || modelUsed;
+}
+
 interface PredictionResultProps {
   result: PredictionResultData;
   type: string;
@@ -241,13 +263,7 @@ function PredictionResult({ result, type }: PredictionResultProps) {
               <div>
                 <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide">Model Used</p>
                 <p className="text-sm font-semibold text-blue-900 mt-1">
-                  {normalizedModelUsed === 'PhiUSIILPhishingURL_xgboost' && 'XGBoost'}
-                  {normalizedModelUsed === 'xgboost' && 'XGBoost'}
-                  {normalizedModelUsed === 'PhiUSIILPhishingURL_random_forest' && 'Random Forest'}
-                  {normalizedModelUsed === 'random_forest' && 'Random Forest'}
-                  {normalizedModelUsed === 'fallback_random_forest' && 'Random Forest (Fallback)'}
-                  {normalizedModelUsed === 'distilbert' && 'DistilBERT'}
-                  {!['PhiUSIILPhishingURL_xgboost', 'xgboost', 'PhiUSIILPhishingURL_random_forest', 'random_forest', 'fallback_random_forest', 'distilbert'].includes(normalizedModelUsed || '') && normalizedModelUsed}
+                  {formatModelUsedLabel(normalizedModelUsed)}
                 </p>
               </div>
             )}

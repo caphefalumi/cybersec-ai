@@ -50,6 +50,8 @@ const MODEL_OPTIONS_BY_TASK: Record<TaskType, ModelOption[]> = {
   ],
   phishing_sms: [
     { value: 'distilbert', label: 'DistilBERT' },
+    { value: 'tinybert', label: 'TinyBERT' },
+    { value: 'electra_small_discriminator', label: 'ELECTRA Small' },
   ],
 };
 

@@ -275,19 +275,6 @@ export default function DashboardLayout() {
                   <CameraIcon className="w-5 h-5" />
                   {profilePicture ? 'Change Photo' : 'Upload Photo'}
                 </button>
-                {profilePicture && (
-                  <button
-                    onClick={() => {
-                      setProfilePicture(user?.picture || null);
-                      localStorage.removeItem('cybersec_avatar_url');
-                      localStorage.setItem('cybersec_google_avatar', 'true');
-                    }}
-                    className="w-full flex items-center gap-3 px-4 py-2 text-text hover:bg-primary/5 transition-colors cursor-pointer"
-                  >
-                    <UserIcon className="w-5 h-5" />
-                    Use Default
-                  </button>
-                )}
                 <div className="border-t border-sky-100 my-1" />
                 <button
                   onClick={handleSignOut}

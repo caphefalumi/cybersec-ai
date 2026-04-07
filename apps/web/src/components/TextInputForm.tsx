@@ -14,6 +14,12 @@ interface Props {
   initialInputType?: 'email' | 'sms';
 }
 
+const SMS_MODEL_OPTIONS = [
+  { value: 'distilbert', label: 'DistilBERT' },
+  { value: 'tinybert', label: 'TinyBERT' },
+  { value: 'electra_small_discriminator', label: 'ELECTRA Small' },
+] as const;
+
 const TextInputForm: React.FC<Props> = ({ onSuccess, initialInputType = 'email' }) => {
   const [text, setText] = useState('');
   const [inputType, setInputType] = useState<'email' | 'sms'>(() => {
@@ -21,6 +27,7 @@ const TextInputForm: React.FC<Props> = ({ onSuccess, initialInputType = 'email' 
       ? initialInputType 
       : 'email';
   });
+  const [smsModelType, setSmsModelType] = useState<typeof SMS_MODEL_OPTIONS[number]['value']>('distilbert');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -41,7 +48,11 @@ const TextInputForm: React.FC<Props> = ({ onSuccess, initialInputType = 'email' 
     if (!isValid) { setError(`Text must be at least ${minChars} characters`); return; }
     setLoading(true); setError('');
     try {
-      const result = await predictText(text, inputType);
+      const result = await predictText(
+        text,
+        inputType,
+        inputType === 'sms' ? smsModelType : undefined,
+      );
       setLoading(false);
       if (onSuccess) onSuccess(result);
       setText('');
@@ -89,6 +100,26 @@ const TextInputForm: React.FC<Props> = ({ onSuccess, initialInputType = 'email' 
           </button>
         </div>
       </div>
+
+      {inputType === 'sms' && (
+        <div>
+          <label htmlFor="sms-model-type" className="block text-sm font-semibold text-text mb-2">
+            SMS Model
+          </label>
+          <select
+            id="sms-model-type"
+            value={smsModelType}
+            onChange={(e: ChangeEvent<HTMLSelectElement>) => setSmsModelType(e.target.value as typeof SMS_MODEL_OPTIONS[number]['value'])}
+            disabled={loading}
+            aria-label="Select SMS model type"
+            className="block w-full px-4 py-3 border-2 border-sky-200 rounded-xl bg-surface text-text focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all duration-200 cursor-pointer hover:border-primary/50 disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {SMS_MODEL_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>{option.label}</option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {/* Textarea */}
       <div>

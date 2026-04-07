@@ -12,7 +12,14 @@ import joblib
 
 logger = logging.getLogger(__name__)
 
-ModelType = Literal["random_forest", "xgboost", "logistic_regression", "distilbert"]
+ModelType = Literal[
+    "random_forest",
+    "xgboost",
+    "logistic_regression",
+    "distilbert",
+    "tinybert",
+    "electra_small_discriminator",
+]
 
 
 class ModelRegistry:
