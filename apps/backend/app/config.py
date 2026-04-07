@@ -48,7 +48,7 @@ class Settings:
         "credit_card": {"knn", "xgboost"},
         "phishing_url": {"random_forest", "xgboost", "distilbert"},
         "phishing_email": {"random_forest", "tfidf", "distilbert"},
-        "phishing_sms": {"distilbert"},
+        "phishing_sms": {"distilbert", "tinybert", "electra_small_discriminator"},
     }
 
     ROWS_TO_PREDICT_OPTIONS: dict[str, int | None] = {

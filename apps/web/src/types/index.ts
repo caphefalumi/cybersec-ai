@@ -208,7 +208,14 @@ export interface LineChartData {
 // Export Types
 // =====================
 
-export type ModelType = 'random_forest' | 'xgboost' | 'logistic_regression' | 'distilbert';
+export type ModelType =
+  | 'random_forest'
+  | 'xgboost'
+  | 'logistic_regression'
+  | 'distilbert'
+  | 'tfidf'
+  | 'tinybert'
+  | 'electra_small_discriminator';
 export type InputType = 'email' | 'sms' | 'url';
 export type RiskLevel = 'low' | 'medium' | 'high';
 

@@ -54,6 +54,9 @@ def _build_text_response(input_data: TextInput, results: dict, elapsed_time: flo
     label = results["labels"][0]
     confidence = results["confidence_scores"][0]
     uncertain = results["uncertain_flags"][0]
+    prob_fraud = results.get("prob_fraud_scores", [confidence if prediction == 1 else 1 - confidence])[0]
+    prob_legitimate = results.get("prob_legitimate_scores", [1 - prob_fraud])[0]
+    risk_level = "high" if prediction == 1 and prob_fraud >= 0.8 else "medium" if prediction == 1 else "low"
     text_display = input_data.text[:200] + "..." if len(input_data.text) > 200 else input_data.text
 
     return {
@@ -63,8 +66,15 @@ def _build_text_response(input_data: TextInput, results: dict, elapsed_time: flo
         "prediction": prediction,
         "label": label,
         "confidence_score": confidence,
+        "confidence": confidence,
+        "is_phishing": prediction == 1,
+        "prob_fraud": prob_fraud,
+        "prob_legitimate": prob_legitimate,
         "is_uncertain": uncertain,
+        "risk_level": risk_level,
         "suspicious_keywords": results.get("suspicious_keywords", []),
+        "model_type": input_data.model_type or results.get("model_used"),
+        "model_used": results.get("model_used", input_data.model_type or input_data.input_type),
         "elapsed_time": round(elapsed_time, 3),
     }
 
@@ -107,9 +117,13 @@ async def predict_url(input_data: URLInput, request: Request) -> JSONResponse:
 async def predict_text(input_data: TextInput, request: Request) -> JSONResponse:
     start_time = time.time()
     try:
-        logger.info("Processing text prediction for %s", input_data.input_type)
+        logger.info(
+            "Processing text prediction for %s using model: %s",
+            input_data.input_type,
+            input_data.model_type or "default",
+        )
         service = get_prediction_service()
-        results = service.predict_text(input_data.text, input_data.input_type)
+        results = service.predict_text(input_data.text, input_data.input_type, input_data.model_type)
     except Exception as e:
         logger.error("Text prediction failed: %s", e)
         raise HTTPException(status_code=500, detail=str(e))
@@ -127,10 +141,18 @@ async def predict_text(input_data: TextInput, request: Request) -> JSONResponse:
     metadata = {
         "is_uncertain": response_data["is_uncertain"],
         "suspicious_keywords": results.get("suspicious_keywords", []),
+        "prob_fraud": response_data["prob_fraud"],
+        "prob_legitimate": response_data["prob_legitimate"],
         "elapsed_time": elapsed_time,
     }
 
     auth_token = extract_auth_token(request)
-    await save_prediction_to_worker("text", f"text_{input_data.input_type}", result_summary, metadata, auth_token)
+    await save_prediction_to_worker(
+        "text",
+        response_data["model_used"],
+        result_summary,
+        metadata,
+        auth_token,
+    )
 
     return JSONResponse(content=response_data)

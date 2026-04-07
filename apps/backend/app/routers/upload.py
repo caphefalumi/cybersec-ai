@@ -18,7 +18,7 @@ ALLOWED_MODELS_BY_TASK = {
     "credit_card": {"knn", "xgboost"},
     "phishing_url": {"random_forest", "xgboost", "distilbert"},
     "phishing_email": {"random_forest", "tfidf", "distilbert"},
-    "phishing_sms": {"distilbert"},
+    "phishing_sms": {"distilbert", "tinybert", "electra_small_discriminator"},
 }
 
 URL_LABEL_CANDIDATES = ["label", "Label", "Labels", "CLASS_LABEL", "Class", "Result", "is_phishing", "Actual"]
@@ -1615,8 +1615,6 @@ def _build_email_async_result(
 
     rows_available = _count_csv_rows(file_path)
     rows_total = min(rows_available, rows_to_predict_limit) if rows_to_predict_limit is not None else rows_available
-    chunk_size = DISTILBERT_URL_CHUNK_SIZE if model_type == "distilbert" else CSV_CHUNK_SIZE
-    batches_total = (rows_total + chunk_size - 1) // chunk_size if rows_total > 0 else 0
     chunk_size = DISTILBERT_CHUNK_SIZE if model_type == "distilbert" else CSV_CHUNK_SIZE
     batches_total = (rows_total + chunk_size - 1) // chunk_size if rows_total > 0 else 0
 
@@ -2053,7 +2051,7 @@ def _build_sms_async_result(
 
     rows_available = _count_csv_rows(file_path)
     rows_total = min(rows_available, rows_to_predict_limit) if rows_to_predict_limit is not None else rows_available
-    chunk_size = DISTILBERT_URL_CHUNK_SIZE
+    chunk_size = DISTILBERT_CHUNK_SIZE
     batches_total = (rows_total + chunk_size - 1) // chunk_size if rows_total > 0 else 0
 
     _update_job(

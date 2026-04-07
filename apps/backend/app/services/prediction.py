@@ -17,7 +17,12 @@ import re
 from urllib.parse import urlparse
 
 try:
-    from transformers import DistilBertForSequenceClassification, DistilBertTokenizerFast
+    from transformers import (
+        AutoModelForSequenceClassification,
+        AutoTokenizer,
+        DistilBertForSequenceClassification,
+        DistilBertTokenizerFast,
+    )
     import torch
     TRANSFORMERS_AVAILABLE = True
 except ImportError:
@@ -271,6 +276,12 @@ class PredictionService:
         self._fallback_models: Dict[str, Any] = {}
         self._distilbert_assets_dir = self.registry.models_dir / "distilBERT_assets"
         self._distilbert_model_dir = self._distilbert_assets_dir / "llm-all_model"
+        self._text_transformer_model_dirs = {
+            "distilbert": self._distilbert_model_dir,
+            "tinybert": self.registry.models_dir / "tinyBERT",
+            "electra_small_discriminator": self.registry.models_dir / "electra_small",
+        }
+        self._text_transformer_assets: Dict[str, dict[str, Any]] = {}
         self._url_char_prob_model: Dict[str, float] = {}
         self._distilbert_tokenizer = None
         self._distilbert_model = None
@@ -347,6 +358,135 @@ class PredictionService:
             logger.info(f"Loaded DistilBERT assets from {self._distilbert_model_dir}")
         except Exception as e:
             logger.warning(f"Failed to load DistilBERT assets at startup: {e}")
+
+    def _load_text_transformer_assets(self, model_type: str) -> tuple[Any, Any, Any]:
+        """Load and cache text transformer assets for SMS/email inference."""
+        if not TRANSFORMERS_AVAILABLE:
+            raise RuntimeError("Transformer models require the transformers library. Please install it.")
+
+        cached_assets = self._text_transformer_assets.get(model_type)
+        if cached_assets is not None:
+            return (
+                cached_assets["tokenizer"],
+                cached_assets["model"],
+                cached_assets["device"],
+            )
+
+        model_dir = self._text_transformer_model_dirs.get(model_type)
+        if model_dir is None:
+            raise ValueError(f"Unsupported transformer model_type: {model_type}")
+        if not model_dir.exists():
+            raise RuntimeError(f"Model assets are not available in {model_dir}")
+
+        try:
+            if model_type == "distilbert":
+                tokenizer = DistilBertTokenizerFast.from_pretrained(str(model_dir))
+                model = DistilBertForSequenceClassification.from_pretrained(str(model_dir))
+            else:
+                tokenizer = AutoTokenizer.from_pretrained(str(model_dir))
+                model = AutoModelForSequenceClassification.from_pretrained(str(model_dir))
+
+            model_safetensors_path = model_dir / "model.safetensors"
+            if model_safetensors_path.exists() and SAFETENSORS_AVAILABLE:
+                state_dict = load_safetensors_file(model_safetensors_path)
+                model.load_state_dict(state_dict, strict=False)
+            elif model_safetensors_path.exists() and not SAFETENSORS_AVAILABLE:
+                logger.warning(
+                    "model.safetensors found for %s but safetensors package is unavailable; using default from_pretrained loading.",
+                    model_type,
+                )
+
+            device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+            model.to(device)
+            model.eval()
+
+            cached_assets = {
+                "tokenizer": tokenizer,
+                "model": model,
+                "device": device,
+            }
+            self._text_transformer_assets[model_type] = cached_assets
+
+            if model_type == "distilbert":
+                self._distilbert_tokenizer = tokenizer
+                self._distilbert_model = model
+                self._distilbert_device = device
+
+            logger.info("Loaded %s text transformer assets from %s", model_type, model_dir)
+            return tokenizer, model, device
+        except Exception as e:
+            raise RuntimeError(f"Failed to load {model_type} assets from {model_dir}: {e}") from e
+
+    def _predict_transformer_text_batch(
+        self,
+        texts: list[str],
+        model_type: str,
+        source_type: Literal["email", "sms"] = "email",
+        batch_size: int = _DISTILBERT_BATCH_SIZE,
+    ) -> Dict[str, Any]:
+        if not texts:
+            return {
+                "predictions": [],
+                "labels": [],
+                "confidence_scores": [],
+                "prob_fraud_scores": [],
+                "prob_legitimate_scores": [],
+                "uncertain_flags": [],
+                "model_used": f"{model_type}_{source_type}",
+            }
+
+        tokenizer, model, device = self._load_text_transformer_assets(model_type)
+        normalized_texts = [clean_text_notebook_style(str(text)) for text in texts]
+
+        predictions: list[int] = []
+        labels: list[str] = []
+        confidence_scores: list[float] = []
+        prob_fraud_scores: list[float] = []
+        prob_legitimate_scores: list[float] = []
+
+        with torch.no_grad():
+            for start_idx in range(0, len(normalized_texts), batch_size):
+                batch_texts = normalized_texts[start_idx:start_idx + batch_size]
+                inputs = tokenizer(
+                    batch_texts,
+                    padding="max_length",
+                    truncation=True,
+                    max_length=self._DISTILBERT_MAX_LENGTH,
+                    return_tensors="pt",
+                )
+                inputs = {key: val.to(device) for key, val in inputs.items()}
+                outputs = model(**inputs)
+                logits = outputs.logits
+                probs = torch.softmax(logits, dim=-1)
+
+                batch_predictions = torch.argmax(logits, dim=-1).detach().cpu().numpy().astype(int)
+                probs_np = probs.detach().cpu().numpy()
+                batch_prob_legitimate = probs_np[:, 0]
+                batch_prob_fraud = probs_np[:, 1]
+
+                for idx, prediction in enumerate(batch_predictions):
+                    prediction_int = int(prediction)
+                    prob_legitimate = float(batch_prob_legitimate[idx])
+                    prob_fraud = float(batch_prob_fraud[idx])
+                    confidence = prob_fraud if prediction_int == 1 else prob_legitimate
+
+                    predictions.append(prediction_int)
+                    labels.append("Fraud" if prediction_int == 1 else "Legitimate")
+                    confidence_scores.append(round(confidence, 6))
+                    prob_fraud_scores.append(round(prob_fraud, 6))
+                    prob_legitimate_scores.append(round(prob_legitimate, 6))
+
+        uncertain_flags = [bool(max(fraud, legit) < 0.6) for fraud, legit in zip(prob_fraud_scores, prob_legitimate_scores)]
+
+        return {
+            "predictions": predictions,
+            "labels": labels,
+            "confidence_scores": confidence_scores,
+            "prob_fraud_scores": prob_fraud_scores,
+            "prob_legitimate_scores": prob_legitimate_scores,
+            "uncertain_flags": uncertain_flags,
+            "model_used": f"{model_type}_{source_type}",
+        }
 
     def _leet_normalize(self, text: str) -> str:
         mapping = str.maketrans({
@@ -1079,80 +1219,12 @@ class PredictionService:
         batch_size: int = _DISTILBERT_BATCH_SIZE,
     ) -> Dict[str, Any]:
         """Run batched DistilBERT inference for text inputs aligned with notebook preprocessing."""
-        if not texts:
-            return {
-                "predictions": [],
-                "labels": [],
-                "confidence_scores": [],
-                "prob_fraud_scores": [],
-                "prob_legitimate_scores": [],
-                "uncertain_flags": [],
-                "model_used": "distilbert",
-            }
-
-        if not TRANSFORMERS_AVAILABLE:
-            raise RuntimeError("DistilBERT model requires transformers library. Please install it.")
-
-        if self._distilbert_tokenizer is None or self._distilbert_model is None or self._distilbert_device is None:
-            self._load_distilbert_assets()
-
-        if self._distilbert_tokenizer is None or self._distilbert_model is None or self._distilbert_device is None:
-            raise RuntimeError(f"DistilBERT assets are not available in {self._distilbert_model_dir}")
-
-        normalized_texts = [clean_text_notebook_style(str(text)) for text in texts]
-
-        predictions: list[int] = []
-        labels: list[str] = []
-        confidence_scores: list[float] = []
-        prob_fraud_scores: list[float] = []
-        prob_legitimate_scores: list[float] = []
-
-        with torch.no_grad():
-            for start_idx in range(0, len(normalized_texts), batch_size):
-                batch_texts = normalized_texts[start_idx:start_idx + batch_size]
-                inputs = self._distilbert_tokenizer(
-                    batch_texts,
-                    padding="max_length",
-                    truncation=True,
-                    max_length=self._DISTILBERT_MAX_LENGTH,
-                    return_tensors="pt",
-                )
-                inputs = {key: val.to(self._distilbert_device) for key, val in inputs.items()}
-                outputs = self._distilbert_model(**inputs)
-                logits = outputs.logits
-                probs = torch.softmax(logits, dim=-1)
-
-                batch_argmax = torch.argmax(logits, dim=-1).detach().cpu().numpy()
-                # Notebook labels: 0 = Legitimate, 1 = Fraud.
-                batch_predictions = batch_argmax.astype(int)
-
-                probs_np = probs.detach().cpu().numpy()
-                batch_prob_legitimate = probs_np[:, 0]
-                batch_prob_fraud = probs_np[:, 1]
-
-                for idx, prediction in enumerate(batch_predictions):
-                    prediction_int = int(prediction)
-                    prob_legitimate = float(batch_prob_legitimate[idx])
-                    prob_fraud = float(batch_prob_fraud[idx])
-                    confidence = prob_fraud if prediction_int == 1 else prob_legitimate
-
-                    predictions.append(prediction_int)
-                    labels.append("Fraud" if prediction_int == 1 else "Legitimate")
-                    confidence_scores.append(round(confidence, 6))
-                    prob_fraud_scores.append(round(prob_fraud, 6))
-                    prob_legitimate_scores.append(round(prob_legitimate, 6))
-
-        uncertain_flags = [bool(max(fraud, legit) < 0.6) for fraud, legit in zip(prob_fraud_scores, prob_legitimate_scores)]
-
-        return {
-            "predictions": predictions,
-            "labels": labels,
-            "confidence_scores": confidence_scores,
-            "prob_fraud_scores": prob_fraud_scores,
-            "prob_legitimate_scores": prob_legitimate_scores,
-            "uncertain_flags": uncertain_flags,
-            "model_used": f"distilbert_{source_type}",
-        }
+        return self._predict_transformer_text_batch(
+            texts=texts,
+            model_type="distilbert",
+            source_type=source_type,
+            batch_size=batch_size,
+        )
 
     def _load_phishing_url_csv_tree_model(self, model_type: str, schema_variant: str):
         model_candidates = {
@@ -1526,7 +1598,31 @@ class PredictionService:
             "original_data": {"features": {"url_length": len(url), "has_https": url.startswith("https")}},
         }
     
-    def predict_text(self, text: str, text_type: Literal["email", "sms"] = "email") -> Dict[str, Any]:
+    def predict_text(
+        self,
+        text: str,
+        text_type: Literal["email", "sms"] = "email",
+        model_type: str | None = None,
+    ) -> Dict[str, Any]:
+        if text_type == "sms":
+            resolved_model_type = model_type or "distilbert"
+            result = self.predict_sms_csv_batch([text], model_type=resolved_model_type)
+            suspicious_keywords: list[str] = []
+            if result["predictions"] and result["predictions"][0] == 1:
+                keyword_list = ["urgent", "verify", "suspended", "confirm", "click", "password", "bank", "account"]
+                suspicious_keywords = [kw for kw in keyword_list if kw in text.lower()]
+            result["suspicious_keywords"] = suspicious_keywords
+            return result
+
+        if model_type == "distilbert":
+            result = self.predict_distilbert_text_csv_batch([text], source_type="email")
+            suspicious_keywords: list[str] = []
+            if result["predictions"] and result["predictions"][0] == 1:
+                keyword_list = ["urgent", "verify", "suspended", "confirm", "click", "password", "bank", "account"]
+                suspicious_keywords = [kw for kw in keyword_list if kw in text.lower()]
+            result["suspicious_keywords"] = suspicious_keywords
+            return result
+
         try:
             email_bundle = self.registry.load_model("email")
         except FileNotFoundError:
@@ -1633,15 +1729,16 @@ class PredictionService:
 
     def predict_sms_csv_batch(self, texts: list[str], model_type: str = "distilbert") -> Dict[str, Any]:
         """Run phishing-SMS inference for a batch of texts."""
-        if model_type != "distilbert":
+        if model_type not in {"distilbert", "tinybert", "electra_small_discriminator"}:
             raise ValueError(
                 "Unsupported model_type for phishing_sms CSV inference. "
-                "Only distilbert is currently available."
+                "Supported values: distilbert, tinybert, electra_small_discriminator."
             )
 
         normalized_texts = [str(text) for text in texts]
-        return self.predict_distilbert_text_csv_batch(
-            normalized_texts,
+        return self._predict_transformer_text_batch(
+            texts=normalized_texts,
+            model_type=model_type,
             source_type="sms",
         )
 
