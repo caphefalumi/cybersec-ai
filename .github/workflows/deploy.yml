@@ -93,11 +93,25 @@ jobs:
     needs: [deploy-web, deploy-worker]
     if: always()
     steps:
-      - name: Check deployment results
+      - name: Generate Deployment Summary
         run: |
+          echo "# Deployment Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "## Results" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Service | Platform | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|---------|----------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Web App | Vercel | ${{ needs.deploy-web.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Worker | Cloudflare | ${{ needs.deploy-worker.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+
           if [[ "${{ needs.deploy-web.result }}" == "success" && "${{ needs.deploy-worker.result }}" == "success" ]]; then
-            echo "All deployments successful!"
+            echo "## Status: Success" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "All deployments completed successfully." >> $GITHUB_STEP_SUMMARY
           else
-            echo "Deployment failed!"
+            echo "## Status: Failed" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "One or more deployments failed. Please check the logs for details." >> $GITHUB_STEP_SUMMARY
             exit 1
           fi
