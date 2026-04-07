@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { deserializePrediction, safeTryParse } from "../../utils";
+import { deserializePrediction } from "../../utils";
 
 describe("Predictions Routes", () => {
   describe("deserializePrediction", () => {
@@ -140,7 +140,7 @@ describe("Predictions Routes", () => {
 
     it("should enforce limit within bounds", () => {
       const MAX_PAGE_SIZE = 100;
-      const DEFAULT_PAGE_SIZE = 20;
+      
 
       const limit1 = Math.min(MAX_PAGE_SIZE, Math.max(1, 50));
       expect(limit1).toBe(50);

@@ -3,7 +3,6 @@ import { predictURL } from "../services/api";
 import {
   LinkIcon,
   CheckCircleIcon,
-  ExclamationCircleIcon,
   ShieldCheckIcon,
 } from "@heroicons/react/24/outline";
 import ErrorMessage from "./ErrorMessage";

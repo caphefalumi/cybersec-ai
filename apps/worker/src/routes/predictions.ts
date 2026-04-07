@@ -7,7 +7,7 @@ import {
   deserializePrediction,
 } from "../utils";
 import { MAX_PREDICTIONS, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "../config";
-import type { Env, PredictionBody, PredictionRow, Prediction, ExistingLookupRow } from "../types";
+import type { Env, PredictionBody, PredictionRow, ExistingLookupRow } from "../types";
 
 const predictions = new Hono<{ Bindings: Env }>();
 
