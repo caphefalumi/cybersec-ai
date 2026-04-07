@@ -1,0 +1,13 @@
+{
+  "plugins": ["react", "react-hooks"],
+  "env": {
+    "browser": true,
+    "es2020": true
+  },
+  "rules": {
+    "no-unused-vars": "error",
+    "react-hooks/rules-of-hooks": "error",
+    "react-hooks/exhaustive-deps": "warn"
+  },
+  "ignorePatterns": ["dist", "node_modules"]
+}
