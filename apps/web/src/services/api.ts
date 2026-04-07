@@ -1,5 +1,5 @@
-import axios, { type AxiosInstance, type AxiosError, type AxiosResponse } from 'axios';
-import type { PredictionResult, UploadResponse } from '../types';
+import axios, { type AxiosInstance, type AxiosError, type AxiosResponse } from "axios";
+import type { PredictionResult, UploadResponse } from "../types";
 
 const DEFAULT_API_TIMEOUT_MS = 120000;
 const UPLOAD_REQUEST_TIMEOUT_MS = 900000;
@@ -7,19 +7,20 @@ const UPLOAD_JOB_STATUS_TIMEOUT_MS = 15000;
 const UPLOAD_JOB_RESULT_TIMEOUT_MS = 900000;
 
 export const api: AxiosInstance = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000',
+  baseURL: import.meta.env.VITE_API_URL || "http://localhost:3000",
   timeout: DEFAULT_API_TIMEOUT_MS,
-  headers: { 'Content-Type': 'application/json' },
+  headers: { "Content-Type": "application/json" },
 });
 
 export const workerApi: AxiosInstance = axios.create({
-  baseURL: import.meta.env.VITE_WORKER_URL || 'https://cybersec-history-worker.dangduytoan13l.workers.dev',
+  baseURL:
+    import.meta.env.VITE_WORKER_URL || "https://cybersec-history-worker.dangduytoan13l.workers.dev",
   timeout: DEFAULT_API_TIMEOUT_MS,
-  headers: { 'Content-Type': 'application/json' },
+  headers: { "Content-Type": "application/json" },
 });
 
 api.interceptors.request.use((config) => {
-  const token = sessionStorage.getItem('google_jwt');
+  const token = sessionStorage.getItem("google_jwt");
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -27,36 +28,43 @@ api.interceptors.request.use((config) => {
 });
 
 workerApi.interceptors.request.use((config) => {
-  const token = sessionStorage.getItem('google_jwt');
+  const token = sessionStorage.getItem("google_jwt");
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
 });
 
-function handleResponseError(error: AxiosError<{ error?: string; detail?: string; message?: string }>) {
-  if (error.code === 'ECONNABORTED') {
-    throw new Error('Request timed out while waiting for server response. Please wait and retry.');
+function handleResponseError(
+  error: AxiosError<{ error?: string; detail?: string; message?: string }>,
+) {
+  if (error.code === "ECONNABORTED") {
+    throw new Error("Request timed out while waiting for server response. Please wait and retry.");
   }
 
   if (error.response) {
     if (error.response.status === 401) {
-      window.location.href = '/login';
-      throw new Error('Session expired. Please sign in again.');
+      window.location.href = "/login";
+      throw new Error("Session expired. Please sign in again.");
     }
     if (error.response.status === 429) {
-      const retryAfter = error.response.headers['retry-after'] || '60';
+      const retryAfter = error.response.headers["retry-after"] || "60";
       throw new Error(`Rate limit exceeded. Please try again in ${retryAfter} seconds.`);
     }
     if (error.response.status === 413) {
-      throw new Error('File size exceeds maximum limit (700MB).');
+      throw new Error("File size exceeds maximum limit (700MB).");
     }
     if (error.response.status === 503) {
-      throw new Error('Service is currently unavailable. Please try again later.');
+      throw new Error("Service is currently unavailable. Please try again later.");
     }
-    throw new Error(error.response.data?.error || error.response.data?.detail || error.response.data?.message || 'An error occurred');
+    throw new Error(
+      error.response.data?.error ||
+        error.response.data?.detail ||
+        error.response.data?.message ||
+        "An error occurred",
+    );
   } else if (error.request) {
-    throw new Error('No response from server. Please check your connection.');
+    throw new Error("No response from server. Please check your connection.");
   }
   throw new Error(error.message);
 }
@@ -68,17 +76,17 @@ export const uploadCSV = async (
   file: File,
   taskType: string,
   modelType: string,
-  rowsToPredict: '5000' | '10000' | '100000' | 'all' = 'all'
+  rowsToPredict: "5000" | "10000" | "100000" | "all" = "all",
 ): Promise<UploadResponse> => {
   const formData = new FormData();
-  formData.append('file', file);
-  formData.append('task_type', taskType);
-  formData.append('model_type', modelType);
-  formData.append('rows_to_predict', rowsToPredict);
+  formData.append("file", file);
+  formData.append("task_type", taskType);
+  formData.append("model_type", modelType);
+  formData.append("rows_to_predict", rowsToPredict);
 
-  const response = await api.post('/api/upload', formData, {
+  const response = await api.post("/api/upload", formData, {
     timeout: UPLOAD_REQUEST_TIMEOUT_MS,
-    headers: { 'Content-Type': 'multipart/form-data' },
+    headers: { "Content-Type": "multipart/form-data" },
   });
 
   return response.data;
@@ -86,11 +94,11 @@ export const uploadCSV = async (
 
 export interface UploadJobStatusResponse {
   job_id: string;
-  status: 'queued' | 'processing' | 'completed' | 'failed';
+  status: "queued" | "processing" | "completed" | "failed";
   filename?: string;
   task_type?: string;
   model_type?: string;
-  rows_to_predict_requested?: '5000' | '10000' | '100000' | 'all';
+  rows_to_predict_requested?: "5000" | "10000" | "100000" | "all";
   progress?: {
     rows_total?: number | null;
     rows_available?: number | null;
@@ -117,105 +125,114 @@ export const getUploadJobResult = async (jobId: string): Promise<UploadResponse>
     timeout: UPLOAD_JOB_RESULT_TIMEOUT_MS,
   });
   const data: UploadResponse = response.data;
-  
+
   try {
     const id = crypto.randomUUID();
-    await workerApi.post('/api/predictions', {
+    await workerApi.post("/api/predictions", {
       id,
       timestamp: new Date().toISOString(),
-      input_type: 'csv',
-      model_used: data.model_type || 'unknown',
+      input_type: "csv",
+      model_used: data.model_type || "unknown",
       result_summary: {
         total_rows: data.prediction_frame_total_rows || 0,
         accuracy: data.metrics?.accuracy,
-        f1_score: data.metrics?.f1_score
+        f1_score: data.metrics?.f1_score,
       },
       metadata: {
         filename: data.filename,
-        task_type: data.task_type
+        task_type: data.task_type,
       },
-      confidence_avg: null
+      confidence_avg: null,
     });
   } catch (error) {
-    console.error('Failed to save CSV prediction to history', error);
+    console.error("Failed to save CSV prediction to history", error);
   }
-  
+
   return data;
 };
 
-export const predictURL = async (url: string, modelType: string = 'xgboost'): Promise<PredictionResult> => {
-  const response = await api.post('/api/predict/url', { url, model_type: modelType });
+export const predictURL = async (
+  url: string,
+  modelType: string = "xgboost",
+): Promise<PredictionResult> => {
+  const response = await api.post("/api/predict/url", { url, model_type: modelType });
   const result: PredictionResult = response.data;
-  
+
   try {
     const id = crypto.randomUUID();
-    await workerApi.post('/api/predictions', {
+    await workerApi.post("/api/predictions", {
       id,
       timestamp: new Date().toISOString(),
-      input_type: 'url',
+      input_type: "url",
       model_used: result.model_type || modelType,
       result_summary: {
         prediction: result.prediction,
         confidence: result.confidence,
         is_phishing: result.is_phishing,
-        risk_level: result.risk_level
+        risk_level: result.risk_level,
       },
       metadata: {
         url,
         prob_fraud: result.prob_fraud,
         prob_legitimate: result.prob_legitimate,
-        analysis: result.analysis
+        analysis: result.analysis,
       },
       confidence_avg: result.confidence,
-      uncertain_count: result.is_uncertain ? 1 : 0
+      uncertain_count: result.is_uncertain ? 1 : 0,
     });
   } catch (error) {
-    console.error('Failed to save URL prediction to history', error);
+    console.error("Failed to save URL prediction to history", error);
   }
 
   return result;
 };
 
 export const predictText = async (text: string): Promise<PredictionResult> => {
-  const response = await api.post('/api/predict/text', { text });
+  const response = await api.post("/api/predict/text", { text });
   const result: PredictionResult = response.data;
 
   try {
     const id = crypto.randomUUID();
-    await workerApi.post('/api/predictions', {
+    await workerApi.post("/api/predictions", {
       id,
       timestamp: new Date().toISOString(),
-      input_type: 'text',
-      model_used: result.model_used || result.model_type || 'distilbert',
+      input_type: "text",
+      model_used: result.model_used || result.model_type || "distilbert",
       result_summary: {
         prediction: result.prediction,
         confidence: result.confidence ?? result.confidence_score,
         is_phishing: result.is_phishing,
-        risk_level: result.risk_level
+        risk_level: result.risk_level,
       },
       metadata: {
         text_preview: text.substring(0, 80),
         prob_fraud: result.prob_fraud,
         prob_legitimate: result.prob_legitimate,
-        analysis: result.analysis
+        analysis: result.analysis,
       },
       confidence_avg: result.confidence,
-      uncertain_count: result.is_uncertain ? 1 : 0
+      uncertain_count: result.is_uncertain ? 1 : 0,
     });
   } catch (error) {
-    console.error('Failed to save Text prediction to history', error);
+    console.error("Failed to save Text prediction to history", error);
   }
 
   return result;
 };
 
-export const getPredictions = async (page: number = 1, limit: number = 20, inputType?: string | null, startDate?: string | null, endDate?: string | null) => {
+export const getPredictions = async (
+  page: number = 1,
+  limit: number = 20,
+  inputType?: string | null,
+  startDate?: string | null,
+  endDate?: string | null,
+) => {
   const params: Record<string, number | string> = { page, limit };
   if (inputType) params.input_type = inputType;
   if (startDate) params.start_date = startDate;
   if (endDate) params.end_date = endDate;
 
-  const response = await workerApi.get('/api/predictions', { params });
+  const response = await workerApi.get("/api/predictions", { params });
   return response.data;
 };
 
@@ -230,7 +247,7 @@ export const deletePrediction = async (id: string) => {
 };
 
 export const clearAllPredictions = async (): Promise<{ success: boolean; deleted: number }> => {
-  const response = await workerApi.delete('/api/predictions');
+  const response = await workerApi.delete("/api/predictions");
   return response.data;
 };
 
@@ -242,17 +259,20 @@ interface StreamData {
 export const streamChatMessage = async (
   message: string,
   onChunk?: (chunk: string) => void,
-  onDone?: (data: StreamData) => void
+  onDone?: (data: StreamData) => void,
 ) => {
-  const token = sessionStorage.getItem('google_jwt');
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const token = sessionStorage.getItem("google_jwt");
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const response = await fetch(`${import.meta.env.VITE_WORKER_URL || 'https://cybersec-history-worker.dangduytoan13l.workers.dev'}/api/chatbot/stream`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ message, history: [] }),
-  });
+  const response = await fetch(
+    `${import.meta.env.VITE_WORKER_URL || "https://cybersec-history-worker.dangduytoan13l.workers.dev"}/api/chatbot/stream`,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ message, history: [] }),
+    },
+  );
 
   if (!response.ok) {
     throw new Error(`HTTP error! status: ${response.status}`);
@@ -260,7 +280,7 @@ export const streamChatMessage = async (
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
-  let buffer = '';
+  let buffer = "";
 
   while (true) {
     const { done, value } = await reader.read();
@@ -268,11 +288,11 @@ export const streamChatMessage = async (
 
     buffer += decoder.decode(value, { stream: true });
 
-    const lines = buffer.split('\n');
-    buffer = lines.pop() || '';
+    const lines = buffer.split("\n");
+    buffer = lines.pop() || "";
 
     for (const line of lines) {
-      if (line.startsWith('data: ')) {
+      if (line.startsWith("data: ")) {
         try {
           const data = JSON.parse(line.slice(6));
           if (data.done) {
@@ -287,7 +307,7 @@ export const streamChatMessage = async (
     }
   }
 
-  if (buffer.startsWith('data: ')) {
+  if (buffer.startsWith("data: ")) {
     try {
       const data = JSON.parse(buffer.slice(6));
       if (onDone) onDone(data);
@@ -301,7 +321,8 @@ export default api;
 
 // ── Profile Picture ─────────────────────────────────────────────────────────────
 
-const WORKER_URL = import.meta.env.VITE_WORKER_URL || 'https://cybersec-history-worker.dangduytoan13l.workers.dev';
+const WORKER_URL =
+  import.meta.env.VITE_WORKER_URL || "https://cybersec-history-worker.dangduytoan13l.workers.dev";
 
 export interface AvatarUploadResponse {
   success: boolean;
@@ -309,21 +330,24 @@ export interface AvatarUploadResponse {
   key: string;
 }
 
-export const uploadProfilePicture = async (file: File, accessToken: string): Promise<AvatarUploadResponse> => {
+export const uploadProfilePicture = async (
+  file: File,
+  accessToken: string,
+): Promise<AvatarUploadResponse> => {
   const formData = new FormData();
-  formData.append('avatar', file);
+  formData.append("avatar", file);
 
   const response = await fetch(`${WORKER_URL}/api/profile/avatar`, {
-    method: 'POST',
+    method: "POST",
     headers: {
-      'Authorization': `Bearer ${accessToken}`,
+      Authorization: `Bearer ${accessToken}`,
     },
     body: formData,
   });
 
   if (!response.ok) {
     const error = await response.json();
-    throw new Error(error.error || 'Failed to upload profile picture');
+    throw new Error(error.error || "Failed to upload profile picture");
   }
 
   return response.json();
@@ -331,15 +355,15 @@ export const uploadProfilePicture = async (file: File, accessToken: string): Pro
 
 export const deleteProfilePicture = async (accessToken: string): Promise<void> => {
   const response = await fetch(`${WORKER_URL}/api/profile/avatar`, {
-    method: 'DELETE',
+    method: "DELETE",
     headers: {
-      'Authorization': `Bearer ${accessToken}`,
+      Authorization: `Bearer ${accessToken}`,
     },
   });
 
   if (!response.ok) {
     const error = await response.json();
-    throw new Error(error.error || 'Failed to delete profile picture');
+    throw new Error(error.error || "Failed to delete profile picture");
   }
 };
 
@@ -349,18 +373,18 @@ export const getProfilePictureUrl = (filename: string): string => {
 
 export const checkBackendHealth = async (): Promise<{ status: string; service: string }> => {
   try {
-    const response = await api.get('/health');
+    const response = await api.get("/health");
     return response.data;
   } catch {
-    return { status: 'unhealthy', service: 'backend' };
+    return { status: "unhealthy", service: "backend" };
   }
 };
 
 export const checkWorkerHealth = async (): Promise<{ status: string; service: string }> => {
   try {
-    const response = await workerApi.get('/health');
+    const response = await workerApi.get("/health");
     return response.data;
   } catch {
-    return { status: 'unhealthy', service: 'worker' };
+    return { status: "unhealthy", service: "worker" };
   }
 };

@@ -1,4 +1,4 @@
-import type { D1Database } from '@cloudflare/workers-types';
+import type { D1Database } from "@cloudflare/workers-types";
 
 /**
  * Cloudflare Workers environment bindings.
@@ -15,7 +15,7 @@ export interface Env {
 export interface PredictionBody {
   id: string;
   timestamp?: string;
-  input_type: 'csv' | 'url' | 'text';
+  input_type: "csv" | "url" | "text";
   model_used: string;
   result_summary: Record<string, unknown>;
   metadata?: Record<string, unknown>;
@@ -67,7 +67,7 @@ export interface JwtPayload {
 // ── Chatbot types ─────────────────────────────────────────────────────────────
 
 export interface ChatMessage {
-  role: 'user' | 'assistant' | 'system';
+  role: "user" | "assistant" | "system";
   content: string;
 }
 
@@ -89,15 +89,15 @@ export interface ToolResult {
 export interface UrlAnalysisResult {
   url: string;
   is_phishing: boolean;
-  risk_level: 'low' | 'medium' | 'high';
+  risk_level: "low" | "medium" | "high";
   confidence: number;
   analysis: string;
 }
 
 export interface TextAnalysisResult {
-  text_type: 'email' | 'sms';
+  text_type: "email" | "sms";
   is_phishing: boolean;
-  risk_level: 'low' | 'medium' | 'high';
+  risk_level: "low" | "medium" | "high";
   confidence: number;
   suspicious_keywords: string[];
   analysis: string;

@@ -1,4 +1,4 @@
-import type { PredictionRow, Prediction } from '../types';
+import type { PredictionRow, Prediction } from "../types";
 
 export function tryParse<T>(str: string): T {
   try {
@@ -33,7 +33,7 @@ export function readStringField(
 ): string | null {
   if (!source) return null;
   const value = source[key];
-  return typeof value === 'string' ? value : null;
+  return typeof value === "string" ? value : null;
 }
 
 /**
@@ -51,7 +51,7 @@ export function normalizeKeyValue(value: string | null): string | null {
  */
 export function isUniqueConstraintError(error: unknown): boolean {
   if (error instanceof Error) {
-    return error.message.includes('SQLITE_CONSTRAINT_UNIQUE');
+    return error.message.includes("SQLITE_CONSTRAINT_UNIQUE");
   }
   return false;
 }

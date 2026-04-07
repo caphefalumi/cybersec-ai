@@ -1,19 +1,20 @@
-import { useState, useEffect, useRef } from 'react';
-import { Link, useLocation, Outlet } from 'react-router-dom';
+import { useState, useEffect, useRef } from "react";
+import { Link, useLocation, Outlet } from "react-router-dom";
 
-const WORKER_URL = import.meta.env.VITE_WORKER_URL || 'https://cybersec-history-worker.dangduytoan13l.workers.dev';
+const WORKER_URL =
+  import.meta.env.VITE_WORKER_URL || "https://cybersec-history-worker.dangduytoan13l.workers.dev";
 
 const resolveAvatarUrl = (picture: string | undefined | null): string | null => {
   if (!picture) return null;
-  return picture.startsWith('/api/') ? `${WORKER_URL}${picture}` : picture;
+  return picture.startsWith("/api/") ? `${WORKER_URL}${picture}` : picture;
 };
 
 // Safe UTF-8 JWT Decoder
-import { Base64 } from 'js-base64';
+import { Base64 } from "js-base64";
 
 const robustJwtDecode = (token: string) => {
-  const base64Url = token.split('.')[1];
-  const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+  const base64Url = token.split(".")[1];
+  const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
   return JSON.parse(Base64.decode(base64));
 };
 
@@ -31,9 +32,9 @@ import {
   Bars3Icon,
   XMarkIcon,
   CameraIcon,
-  UserIcon
-} from '@heroicons/react/24/outline';
-import { uploadProfilePicture } from '../services/api';
+  UserIcon,
+} from "@heroicons/react/24/outline";
+import { uploadProfilePicture } from "../services/api";
 
 interface NavItem {
   path: string;
@@ -48,31 +49,25 @@ interface NavSection {
 
 const navSections: NavSection[] = [
   {
-    title: 'Overview',
-    items: [
-      { path: '/dashboard', label: 'Dashboard', icon: HomeIcon },
-    ]
+    title: "Overview",
+    items: [{ path: "/dashboard", label: "Dashboard", icon: HomeIcon }],
   },
   {
-    title: 'Detection Tools',
+    title: "Detection Tools",
     items: [
-      { path: '/dashboard/url', label: 'URL Check', icon: LinkIcon },
-      { path: '/dashboard/text', label: 'Text Check', icon: ChatBubbleLeftRightIcon },
-      { path: '/dashboard/upload', label: 'CSV Upload', icon: DocumentChartBarIcon },
-    ]
+      { path: "/dashboard/url", label: "URL Check", icon: LinkIcon },
+      { path: "/dashboard/text", label: "Text Check", icon: ChatBubbleLeftRightIcon },
+      { path: "/dashboard/upload", label: "CSV Upload", icon: DocumentChartBarIcon },
+    ],
   },
   {
-    title: 'Intelligence',
-    items: [
-      { path: '/dashboard/chatbot', label: 'AI Chat', icon: SparklesIcon },
-    ]
+    title: "Intelligence",
+    items: [{ path: "/dashboard/chatbot", label: "AI Chat", icon: SparklesIcon }],
   },
   {
-    title: 'Reports',
-    items: [
-      { path: '/dashboard/history', label: 'History', icon: ClockIcon },
-    ]
-  }
+    title: "Reports",
+    items: [{ path: "/dashboard/history", label: "History", icon: ClockIcon }],
+  },
 ];
 
 export default function DashboardLayout() {
@@ -84,13 +79,13 @@ export default function DashboardLayout() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const location = useLocation();
 
-  const token = sessionStorage.getItem('google_jwt');
+  const token = sessionStorage.getItem("google_jwt");
   let user: any = null;
   if (token) {
     try {
       user = robustJwtDecode(token);
     } catch (e) {
-      console.error('Failed to decode JWT', e);
+      console.error("Failed to decode JWT", e);
     }
   }
 
@@ -107,27 +102,27 @@ export default function DashboardLayout() {
     if (!file) return;
 
     if (file.size > 2 * 1024 * 1024) {
-      alert('File too large. Maximum size is 2MB.');
+      alert("File too large. Maximum size is 2MB.");
       return;
     }
 
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
     if (!allowedTypes.includes(file.type)) {
-      alert('Invalid file type. Allowed: JPEG, PNG, WebP, GIF');
+      alert("Invalid file type. Allowed: JPEG, PNG, WebP, GIF");
       return;
     }
 
     setIsUploading(true);
     try {
-      if (!token) throw new Error('Not authenticated');
+      if (!token) throw new Error("Not authenticated");
       const result = await uploadProfilePicture(file, token);
-      const fullUrl = `${import.meta.env.VITE_WORKER_URL || 'https://cybersec-history-worker.dangduytoan13l.workers.dev'}${result.avatarUrl}`;
+      const fullUrl = `${import.meta.env.VITE_WORKER_URL || "https://cybersec-history-worker.dangduytoan13l.workers.dev"}${result.avatarUrl}`;
       setProfilePicture(fullUrl);
-      localStorage.setItem('cybersec_avatar_url', fullUrl);
-      localStorage.removeItem('cybersec_google_avatar');
+      localStorage.setItem("cybersec_avatar_url", fullUrl);
+      localStorage.removeItem("cybersec_google_avatar");
     } catch (error) {
-      console.error('Failed to upload profile picture:', error);
-      alert('Failed to upload profile picture. Please try again.');
+      console.error("Failed to upload profile picture:", error);
+      alert("Failed to upload profile picture. Please try again.");
     } finally {
       setIsUploading(false);
     }
@@ -135,11 +130,14 @@ export default function DashboardLayout() {
 
   const handleSignOut = () => {
     setIsProfileOpen(false);
-    sessionStorage.removeItem('google_jwt');
+    sessionStorage.removeItem("google_jwt");
     Object.keys(localStorage)
-      .filter(k => k.startsWith('auth0.') || k === 'cybersec_avatar_url' || k === 'cybersec_google_avatar')
-      .forEach(k => localStorage.removeItem(k));
-    window.location.href = '/login';
+      .filter(
+        (k) =>
+          k.startsWith("auth0.") || k === "cybersec_avatar_url" || k === "cybersec_google_avatar",
+      )
+      .forEach((k) => localStorage.removeItem(k));
+    window.location.href = "/login";
   };
 
   const handleNavClick = () => {
@@ -154,23 +152,25 @@ export default function DashboardLayout() {
   return (
     <div className="min-h-screen flex bg-background">
       {isSidebarOpen && (
-        <div 
+        <div
           className="fixed inset-0 bg-black/50 z-40 lg:hidden"
           onClick={() => setIsSidebarOpen(false)}
         />
       )}
-      
-      <aside className={`
-        ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'} 
+
+      <aside
+        className={`
+        ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"} 
         lg:translate-x-0
-        ${isSidebarExpanded ? 'lg:w-64' : 'lg:w-20'}
+        ${isSidebarExpanded ? "lg:w-64" : "lg:w-20"}
         fixed lg:sticky top-0 z-50 
         w-64 h-screen
         bg-surface border-r border-sky-100 
         transition-all duration-300 
         flex flex-col 
         shadow-lg lg:shadow-sm
-      `}>
+      `}
+      >
         <div className="p-4 border-b border-sky-100 flex items-center justify-between">
           <Link to="/dashboard" className="flex items-center gap-3 cursor-pointer">
             <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
@@ -189,8 +189,8 @@ export default function DashboardLayout() {
 
         <nav className="flex-1 p-4">
           {navSections.map((section, sectionIndex) => (
-            <div key={section.title} className={sectionIndex > 0 ? 'mt-6' : ''}>
-              <div className={`px-4 mb-2 ${isSidebarExpanded ? 'block' : 'block lg:hidden'}`}>
+            <div key={section.title} className={sectionIndex > 0 ? "mt-6" : ""}>
+              <div className={`px-4 mb-2 ${isSidebarExpanded ? "block" : "block lg:hidden"}`}>
                 <span className="text-xs uppercase tracking-wide font-semibold text-text-muted/60">
                   {section.title}
                 </span>
@@ -205,21 +205,27 @@ export default function DashboardLayout() {
                       to={item.path}
                       onClick={handleNavClick}
                       className={`group flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 cursor-pointer ${
-                        isSidebarExpanded ? 'lg:justify-start' : 'lg:justify-center lg:px-2'
+                        isSidebarExpanded ? "lg:justify-start" : "lg:justify-center lg:px-2"
                       } ${
                         isActive
-                          ? 'bg-primary/10 text-primary shadow-sm'
-                          : 'text-text-muted hover:bg-primary/5 hover:text-primary hover:translate-x-1'
+                          ? "bg-primary/10 text-primary shadow-sm"
+                          : "text-text-muted hover:bg-primary/5 hover:text-primary hover:translate-x-1"
                       }`}
                     >
-                      <IconComponent className={`w-5 h-5 shrink-0 transition-transform duration-200 ${
-                        isActive ? 'scale-110' : 'group-hover:scale-105'
-                      }`} />
-                      <span className={`font-medium truncate ${isSidebarExpanded ? 'block' : 'block lg:hidden'}`}>
+                      <IconComponent
+                        className={`w-5 h-5 shrink-0 transition-transform duration-200 ${
+                          isActive ? "scale-110" : "group-hover:scale-105"
+                        }`}
+                      />
+                      <span
+                        className={`font-medium truncate ${isSidebarExpanded ? "block" : "block lg:hidden"}`}
+                      >
                         {item.label}
                       </span>
                       {isActive && (
-                        <div className={`ml-auto w-1.5 h-1.5 rounded-full bg-primary animate-pulse ${isSidebarExpanded ? 'block' : 'block lg:hidden'}`} />
+                        <div
+                          className={`ml-auto w-1.5 h-1.5 rounded-full bg-primary animate-pulse ${isSidebarExpanded ? "block" : "block lg:hidden"}`}
+                        />
                       )}
                     </Link>
                   );
@@ -246,15 +252,21 @@ export default function DashboardLayout() {
                 {isUploading ? (
                   <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 ) : profilePicture ? (
-                  <img src={profilePicture} alt={user?.name || 'User'} className="w-full h-full object-cover" />
+                  <img
+                    src={profilePicture}
+                    alt={user?.name || "User"}
+                    className="w-full h-full object-cover"
+                  />
                 ) : (
-                  <span>{user?.name?.[0]?.toUpperCase() || 'U'}</span>
+                  <span>{user?.name?.[0]?.toUpperCase() || "U"}</span>
                 )}
               </div>
-              <div className={`flex-1 text-left ${isSidebarExpanded ? 'block' : 'block lg:hidden'}`}>
-                <div className="text-sm font-medium text-text truncate">{user?.name || 'User'}</div>
+              <div
+                className={`flex-1 text-left ${isSidebarExpanded ? "block" : "block lg:hidden"}`}
+              >
+                <div className="text-sm font-medium text-text truncate">{user?.name || "User"}</div>
                 <div className="text-xs text-text-muted truncate">
-                  {truncateEmail(user?.email || 'guest@example.com')}
+                  {truncateEmail(user?.email || "guest@example.com")}
                 </div>
               </div>
             </button>
@@ -273,7 +285,7 @@ export default function DashboardLayout() {
                   className="w-full flex items-center gap-3 px-4 py-2 text-text hover:bg-primary/5 transition-colors cursor-pointer"
                 >
                   <CameraIcon className="w-5 h-5" />
-                  {profilePicture ? 'Change Photo' : 'Upload Photo'}
+                  {profilePicture ? "Change Photo" : "Upload Photo"}
                 </button>
                 <div className="border-t border-sky-100 my-1" />
                 <button
@@ -301,9 +313,13 @@ export default function DashboardLayout() {
           <span className="font-bold text-text">CyberSec AI</span>
           <div className="w-10 h-10 rounded-full bg-primary text-white font-semibold flex items-center justify-center overflow-hidden">
             {profilePicture ? (
-              <img src={profilePicture} alt={user?.name || 'User'} className="w-full h-full object-cover" />
+              <img
+                src={profilePicture}
+                alt={user?.name || "User"}
+                className="w-full h-full object-cover"
+              />
             ) : (
-              <span className="text-sm">{user?.name?.[0]?.toUpperCase() || 'U'}</span>
+              <span className="text-sm">{user?.name?.[0]?.toUpperCase() || "U"}</span>
             )}
           </div>
         </header>

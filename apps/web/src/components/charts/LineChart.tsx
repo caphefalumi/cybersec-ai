@@ -1,4 +1,4 @@
-import { Line } from 'react-chartjs-2';
+import { Line } from "react-chartjs-2";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -8,17 +8,9 @@ import {
   Title,
   Tooltip,
   Legend,
-} from 'chart.js';
+} from "chart.js";
 
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  Title,
-  Tooltip,
-  Legend
-);
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend);
 
 interface ChartData {
   labels: string[];
@@ -26,15 +18,21 @@ interface ChartData {
   colors?: string[];
 }
 
-function LineChart({ data, title = 'Confidence Score Distribution' }: { data: ChartData; title?: string }) {
+function LineChart({
+  data,
+  title = "Confidence Score Distribution",
+}: {
+  data: ChartData;
+  title?: string;
+}) {
   const chartData = {
     labels: data.labels || [],
     datasets: [
       {
-        label: 'Confidence Score',
+        label: "Confidence Score",
         data: data.values || [],
-        borderColor: '#0369A1',
-        backgroundColor: 'rgba(3,105,161,0.08)',
+        borderColor: "#0369A1",
+        backgroundColor: "rgba(3,105,161,0.08)",
         tension: 0.4,
         fill: true,
       },
@@ -47,19 +45,19 @@ function LineChart({ data, title = 'Confidence Score Distribution' }: { data: Ch
     plugins: {
       legend: {
         display: true,
-        position: 'top',
+        position: "top",
       },
       title: {
         display: true,
         text: title,
         font: {
           size: 16,
-          weight: 'bold',
+          weight: "bold",
         },
       },
       tooltip: {
         callbacks: {
-          label: function(context: { parsed: { y: number } }) {
+          label: function (context: { parsed: { y: number } }) {
             return `Confidence: ${context.parsed.y.toFixed(3)}`;
           },
         },
@@ -70,7 +68,7 @@ function LineChart({ data, title = 'Confidence Score Distribution' }: { data: Ch
         beginAtZero: true,
         max: 1,
         ticks: {
-          callback: function(value: number | string) {
+          callback: function (value: number | string) {
             return Number(value).toFixed(2);
           },
         },
@@ -78,7 +76,7 @@ function LineChart({ data, title = 'Confidence Score Distribution' }: { data: Ch
     },
     animation: {
       duration: 750,
-      easing: 'easeInOutQuart',
+      easing: "easeInOutQuart",
     },
   };
 

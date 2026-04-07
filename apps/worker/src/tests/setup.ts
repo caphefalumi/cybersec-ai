@@ -11,7 +11,7 @@ export function createMockEnv() {
     } as unknown as D1Database,
     AI: {} as Ai,
     AVATARS: {
-      put: async () => ({ key: 'test-key' }),
+      put: async () => ({ key: "test-key" }),
       get: async () => null,
       delete: async () => {},
     } as unknown as R2Bucket,

@@ -1,9 +1,9 @@
-import { beforeAll, afterAll, afterEach } from 'bun:test';
+import { beforeAll, afterAll, afterEach } from "bun:test";
 
 global.fetch = globalThis.fetch;
 
 beforeAll(() => {
-  Object.defineProperty(globalThis, 'crypto', {
+  Object.defineProperty(globalThis, "crypto", {
     value: {
       randomUUID: () => crypto.randomUUID(),
     },

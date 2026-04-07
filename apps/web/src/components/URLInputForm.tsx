@@ -1,13 +1,13 @@
-import { useState, useEffect, type FormEvent, type ChangeEvent } from 'react';
-import { predictURL } from '../services/api';
+import { useState, useEffect, type FormEvent, type ChangeEvent } from "react";
+import { predictURL } from "../services/api";
 import {
   LinkIcon,
   CheckCircleIcon,
   ExclamationCircleIcon,
-  ShieldCheckIcon
-} from '@heroicons/react/24/outline';
-import ErrorMessage from './ErrorMessage';
-import type { PredictionResult } from '../types';
+  ShieldCheckIcon,
+} from "@heroicons/react/24/outline";
+import ErrorMessage from "./ErrorMessage";
+import type { PredictionResult } from "../types";
 
 interface Props {
   onSuccess?: (result: PredictionResult & { elapsed_time?: number }) => void;
@@ -15,10 +15,10 @@ interface Props {
 }
 
 const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
-  const [url, setUrl] = useState('');
-  const [selectedModel, setSelectedModel] = useState('xgboost');
+  const [url, setUrl] = useState("");
+  const [selectedModel, setSelectedModel] = useState("xgboost");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const [isValid, setIsValid] = useState(false);
   const [elapsedTime, setElapsedTime] = useState(0);
   const [startTime, setStartTime] = useState<number | null>(null);
@@ -39,21 +39,21 @@ const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
   const getDistilBERTStageMessage = () => {
-    if (forceEvaluatingStage) return 'Evaluating...';
-    if (elapsedTime < 2) return 'Extracting URL features';
-    if (elapsedTime < 12) return 'Finding target URL';
-    if (elapsedTime < 17) return 'Evaluating...';
-    return 'Reviewing Network Latency';
+    if (forceEvaluatingStage) return "Evaluating...";
+    if (elapsedTime < 2) return "Extracting URL features";
+    if (elapsedTime < 12) return "Finding target URL";
+    if (elapsedTime < 17) return "Evaluating...";
+    return "Reviewing Network Latency";
   };
 
   const handleURLChange = (e: ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setUrl(value);
-    setError('');
+    setError("");
     if (value.trim()) {
       const valid = validateURL(value);
       setIsValid(valid);
-      if (!valid) setError('URL must start with http:// or https://');
+      if (!valid) setError("URL must start with http:// or https://");
     } else {
       setIsValid(false);
     }
@@ -61,22 +61,29 @@ const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!url.trim()) { setError('Please enter a URL'); return; }
-    if (!isValid) { setError('Please enter a valid URL'); return; }
+    if (!url.trim()) {
+      setError("Please enter a URL");
+      return;
+    }
+    if (!isValid) {
+      setError("Please enter a valid URL");
+      return;
+    }
     const requestStartedAt = Date.now();
-    setLoading(true); 
-    setError('');
+    setLoading(true);
+    setError("");
     setStartTime(requestStartedAt);
     setElapsedTime(0);
     setForceEvaluatingStage(false);
-    
+
     try {
       const result = await predictURL(url, selectedModel);
       const requestElapsedSeconds = (Date.now() - requestStartedAt) / 1000;
-      const serverElapsedSeconds = typeof result.elapsed_time === 'number' ? result.elapsed_time : 0;
+      const serverElapsedSeconds =
+        typeof result.elapsed_time === "number" ? result.elapsed_time : 0;
       let finalElapsedSeconds = Math.max(requestElapsedSeconds, serverElapsedSeconds);
 
-      if (selectedModel === 'distilbert' && requestElapsedSeconds < 1) {
+      if (selectedModel === "distilbert" && requestElapsedSeconds < 1) {
         setForceEvaluatingStage(true);
         await sleep(1000);
         setForceEvaluatingStage(false);
@@ -86,23 +93,23 @@ const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
       setLoading(false);
       setStartTime(null);
       if (onSuccess) onSuccess({ ...result, elapsed_time: Number(finalElapsedSeconds.toFixed(1)) });
-      setUrl(''); 
+      setUrl("");
       setIsValid(false);
       setElapsedTime(0);
     } catch (err) {
       setLoading(false);
       setStartTime(null);
       setForceEvaluatingStage(false);
-      setError(err instanceof Error ? err.message : 'Failed to analyze URL');
+      setError(err instanceof Error ? err.message : "Failed to analyze URL");
       setElapsedTime(0);
     }
   };
 
   const inputBorderClass = url.trim()
     ? isValid
-      ? 'border-green-500 focus:ring-green-500/30 focus:border-green-500'
-      : 'border-red-500 focus:ring-red-500/30 focus:border-red-500'
-    : 'border-sky-200 focus:border-primary focus:ring-primary/30 hover:border-primary/50';
+      ? "border-green-500 focus:ring-green-500/30 focus:border-green-500"
+      : "border-red-500 focus:ring-red-500/30 focus:border-red-500"
+    : "border-sky-200 focus:border-primary focus:ring-primary/30 hover:border-primary/50";
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
@@ -119,11 +126,13 @@ const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
             type="url"
             value={url}
             onChange={handleURLChange}
-            onBlur={() => { if (url.trim() && !isValid) setError('URL must start with http:// or https://'); }}
+            onBlur={() => {
+              if (url.trim() && !isValid) setError("URL must start with http:// or https://");
+            }}
             placeholder="https://example.com"
             disabled={loading}
             aria-label="Enter URL to analyze"
-            aria-describedby={error ? 'url-error' : undefined}
+            aria-describedby={error ? "url-error" : undefined}
             aria-invalid={!!error}
             className={`block w-full pl-11 pr-11 py-3 border-2 rounded-xl bg-surface text-text placeholder-text-muted focus:outline-none focus:ring-2 transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed ${inputBorderClass}`}
           />
@@ -169,7 +178,8 @@ const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
         <div className="flex items-center justify-center gap-3 p-4 bg-blue-50 rounded-xl">
           <div className="w-5 h-5 border-2 border-primary/30 border-t-primary rounded-full animate-spin"></div>
           <span className="text-xs sm:text-sm font-medium text-primary animate-pulse text-center leading-relaxed">
-            {selectedModel === 'distilbert' ? getDistilBERTStageMessage() : 'Analyzing...'} {elapsedTime.toFixed(1)}s
+            {selectedModel === "distilbert" ? getDistilBERTStageMessage() : "Analyzing..."}{" "}
+            {elapsedTime.toFixed(1)}s
           </span>
         </div>
       )}
@@ -181,7 +191,11 @@ const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
       >
         {loading ? (
           <>
-            <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" role="status" aria-label="Analyzing"></div>
+            <div
+              className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"
+              role="status"
+              aria-label="Analyzing"
+            ></div>
             Analyzing...
           </>
         ) : (

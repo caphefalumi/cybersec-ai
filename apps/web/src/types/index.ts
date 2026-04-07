@@ -15,7 +15,7 @@ export interface PredictionResult {
   confidence: number;
   model_type: string;
   elapsed_time?: number;
-  risk_level?: 'low' | 'medium' | 'high';
+  risk_level?: "low" | "medium" | "high";
   risk_indicators?: Record<string, unknown>;
   top_similar_urls?: Array<{ similar_url: string; URLSimilarityIndex: number }>;
   analysis?: string;
@@ -23,12 +23,12 @@ export interface PredictionResult {
 }
 
 export interface UploadResponse {
-  status: 'queued' | 'success' | 'failed' | string;
+  status: "queued" | "success" | "failed" | string;
   job_id?: string;
   status_url?: string;
   result_url?: string;
   file_size_bytes?: number;
-  rows_to_predict_requested?: '5000' | '10000' | '100000' | 'all';
+  rows_to_predict_requested?: "5000" | "10000" | "100000" | "all";
   rows_predicted?: number;
   rows_available?: number;
   progress?: {
@@ -38,7 +38,7 @@ export interface UploadResponse {
     batches_total?: number | null;
     batches_processed?: number;
   };
-  mode?: 'mock_upload' | 'task_specific_prediction';
+  mode?: "mock_upload" | "task_specific_prediction";
   message?: string;
   filename?: string;
   task_type?: string;
@@ -53,8 +53,8 @@ export interface UploadResponse {
   column_names?: string[];
   prediction_frame?: Array<{
     URL: string;
-    Predict: 'Legitimate' | 'Fraud';
-    Actual: 'Legitimate' | 'Fraud' | 'Unknown';
+    Predict: "Legitimate" | "Fraud";
+    Actual: "Legitimate" | "Fraud" | "Unknown";
     is_correct: boolean;
     confidence_score: number;
   }>;
@@ -68,7 +68,7 @@ export interface UploadResponse {
     auc_score: number | null;
   };
   confusion_matrix?: {
-    labels: ['Legitimate', 'Fraud'];
+    labels: ["Legitimate", "Fraud"];
     matrix: number[][];
     tn: number;
     fp: number;
@@ -81,7 +81,7 @@ export interface UploadResponse {
     incorrect: number;
   };
   bar_chart?: {
-    labels: ['Legitimate', 'Fraud'];
+    labels: ["Legitimate", "Fraud"];
     values: number[];
   };
   predictions?: PredictionResult[];
@@ -93,13 +93,13 @@ export interface UploadResponse {
 // =====================
 
 export interface ChatMessage {
-  role: 'user' | 'assistant';
+  role: "user" | "assistant";
   content: string;
   toolResults?: ToolResult[];
 }
 
 export interface ToolResult {
-  tool: 'analyze_url' | 'analyze_text';
+  tool: "analyze_url" | "analyze_text";
   result?: {
     is_phishing?: boolean;
     confidence?: number;
@@ -126,7 +126,7 @@ export interface ChatResponse {
 
 export interface PredictionHistoryItem {
   id: string;
-  input_type: 'url' | 'text' | 'sms';
+  input_type: "url" | "text" | "sms";
   input_value: string;
   is_phishing: boolean;
   confidence: number;
@@ -209,15 +209,15 @@ export interface LineChartData {
 // =====================
 
 export type ModelType =
-  | 'random_forest'
-  | 'xgboost'
-  | 'logistic_regression'
-  | 'distilbert'
-  | 'tfidf'
-  | 'tinybert'
-  | 'electra_small_discriminator';
-export type InputType = 'email' | 'sms' | 'url';
-export type RiskLevel = 'low' | 'medium' | 'high';
+  | "random_forest"
+  | "xgboost"
+  | "logistic_regression"
+  | "distilbert"
+  | "tfidf"
+  | "tinybert"
+  | "electra_small_discriminator";
+export type InputType = "email" | "sms" | "url";
+export type RiskLevel = "low" | "medium" | "high";
 
 export interface ApiError {
   error: string;
@@ -238,9 +238,13 @@ export function formatConfidence(score: number): string {
 
 export function getRiskColor(level: string): string {
   switch (level) {
-    case 'high': return 'text-red-600';
-    case 'medium': return 'text-yellow-600';
-    case 'low': return 'text-green-600';
-    default: return 'text-gray-600';
+    case "high":
+      return "text-red-600";
+    case "medium":
+      return "text-yellow-600";
+    case "low":
+      return "text-green-600";
+    default:
+      return "text-gray-600";
   }
 }
