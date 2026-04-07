@@ -24,14 +24,14 @@ class URLInput(BaseModel):
 
 class TextInput(BaseModel):
     text: str = Field(..., min_length=10, description="Text content to analyze")
-    input_type: Literal["email", "sms"] = Field(default="email", description="Type of text input")
-    model_type: Literal[
-        "random_forest",
-        "tfidf",
-        "distilbert",
-        "tinybert",
-        "electra_small_discriminator",
-    ] | None = Field(default=None, description="Optional model type to use for prediction")
+    input_type: Literal["text", "email", "sms"] = Field(
+        default="text",
+        description="Unified single-text mode. Legacy values 'email' and 'sms' are accepted for compatibility.",
+    )
+    model_type: Literal["distilbert"] | None = Field(
+        default=None,
+        description="Optional model override for compatibility. Only 'distilbert' is supported.",
+    )
 
     @field_validator("text")
     @classmethod
@@ -46,18 +46,9 @@ class TextInput(BaseModel):
     @field_validator("model_type")
     @classmethod
     def validate_model_type(cls, value, info):
-        if value is None:
-            return value
-
-        input_type = info.data.get("input_type")
-        allowed_models = {
-            "email": {"random_forest", "tfidf", "distilbert"},
-            "sms": {"distilbert", "tinybert", "electra_small_discriminator"},
-        }
-
-        if input_type in allowed_models and value not in allowed_models[input_type]:
-            raise ValueError(f"Model '{value}' is not supported for input_type '{input_type}'")
-
+        _ = info
+        if value is not None and value != "distilbert":
+            raise ValueError("Only model_type 'distilbert' is supported for text prediction")
         return value
 
 

@@ -17,7 +17,7 @@ function TextPage() {
             Text Check
           </h1>
           <p className="text-text-muted mt-1">
-            Analyze SMS and email content for phishing attempts
+            Analyze email and SMS content for phishing attempts using DistilBERT
           </p>
         </div>
         

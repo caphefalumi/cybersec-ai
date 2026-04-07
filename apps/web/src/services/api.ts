@@ -176,16 +176,8 @@ export const predictURL = async (url: string, modelType: string = 'xgboost'): Pr
   return result;
 };
 
-export const predictText = async (
-  text: string,
-  inputType: string = 'email',
-  modelType?: string,
-): Promise<PredictionResult> => {
-  const response = await api.post('/api/predict/text', {
-    text,
-    input_type: inputType,
-    model_type: modelType,
-  });
+export const predictText = async (text: string): Promise<PredictionResult> => {
+  const response = await api.post('/api/predict/text', { text });
   const result: PredictionResult = response.data;
 
   try {
@@ -194,7 +186,7 @@ export const predictText = async (
       id,
       timestamp: new Date().toISOString(),
       input_type: 'text',
-      model_used: result.model_used || result.model_type || modelType || 'distilbert',
+      model_used: result.model_used || result.model_type || 'distilbert',
       result_summary: {
         prediction: result.prediction,
         confidence: result.confidence ?? result.confidence_score,
@@ -202,8 +194,6 @@ export const predictText = async (
         risk_level: result.risk_level
       },
       metadata: {
-        original_type: inputType,
-        requested_model_type: modelType,
         text_preview: text.substring(0, 80),
         prob_fraud: result.prob_fraud,
         prob_legitimate: result.prob_legitimate,

@@ -421,7 +421,7 @@ class PredictionService:
         self,
         texts: list[str],
         model_type: str,
-        source_type: Literal["email", "sms"] = "email",
+        source_type: Literal["email", "sms", "text"] = "text",
         batch_size: int = _DISTILBERT_BATCH_SIZE,
     ) -> Dict[str, Any]:
         if not texts:
@@ -1213,7 +1213,7 @@ class PredictionService:
     def predict_distilbert_text_csv_batch(
         self,
         texts: list[str],
-        source_type: Literal["email", "sms"] = "email",
+        source_type: Literal["email", "sms", "text"] = "text",
         batch_size: int = _DISTILBERT_BATCH_SIZE,
     ) -> Dict[str, Any]:
         """Run batched DistilBERT inference for text inputs aligned with notebook preprocessing."""
@@ -1599,69 +1599,21 @@ class PredictionService:
     def predict_text(
         self,
         text: str,
-        text_type: Literal["email", "sms"] = "email",
+        text_type: Literal["text", "email", "sms"] = "text",
         model_type: str | None = None,
     ) -> Dict[str, Any]:
-        if text_type == "sms":
-            resolved_model_type = model_type or "distilbert"
-            result = self.predict_sms_csv_batch([text], model_type=resolved_model_type)
-            suspicious_keywords: list[str] = []
-            if result["predictions"] and result["predictions"][0] == 1:
-                keyword_list = ["urgent", "verify", "suspended", "confirm", "click", "password", "bank", "account"]
-                suspicious_keywords = [kw for kw in keyword_list if kw in text.lower()]
-            result["suspicious_keywords"] = suspicious_keywords
-            return result
+        _ = text_type
+        if model_type not in {None, "distilbert"}:
+            raise ValueError("Only DistilBERT is supported for single text prediction")
 
-        if model_type == "distilbert":
-            result = self.predict_distilbert_text_csv_batch([text], source_type="email")
-            suspicious_keywords: list[str] = []
-            if result["predictions"] and result["predictions"][0] == 1:
-                keyword_list = ["urgent", "verify", "suspended", "confirm", "click", "password", "bank", "account"]
-                suspicious_keywords = [kw for kw in keyword_list if kw in text.lower()]
-            result["suspicious_keywords"] = suspicious_keywords
-            return result
-
-        try:
-            email_bundle = self.registry.load_model("email")
-        except FileNotFoundError:
-            logger.warning("Model email not found, using fallback")
-            email_bundle = None
-        bundle_threshold = 0.5
-        
-        if isinstance(email_bundle, dict) and "vectorizer" in email_bundle and "model" in email_bundle:
-            vectorizer = email_bundle["vectorizer"]
-            model = email_bundle["model"]
-            threshold_candidate = email_bundle.get("threshold")
-            if isinstance(threshold_candidate, (int, float)):
-                bundle_threshold = float(threshold_candidate)
-            features = vectorizer.transform([text])
-        else:
-            # Fallback: use hand-crafted features
-            model = email_bundle if email_bundle is not None else self._get_fallback_model("logistic_regression")
-            features = np.array(self._extract_text_features(text)).reshape(1, -1)
-
-        if hasattr(model, "predict_proba"):
-            probability = float(model.predict_proba(features)[0][1])
-            prediction = int(probability >= bundle_threshold)
-        else:
-            prediction = int(model.predict(features)[0])
-            probability = float(prediction)
-        
-        label = "Phishing" if prediction == 1 else "Legitimate"
-        uncertain = bool(probability < 0.6 or probability > 0.9)
-        
-        suspicious_keywords = []
-        if prediction == 1:
+        result = self.predict_distilbert_text_csv_batch([text], source_type="text")
+        suspicious_keywords: list[str] = []
+        if result["predictions"] and result["predictions"][0] == 1:
             keyword_list = ["urgent", "verify", "suspended", "confirm", "click", "password", "bank", "account"]
             suspicious_keywords = [kw for kw in keyword_list if kw in text.lower()]
-        
-        return {
-            "predictions": [prediction],
-            "labels": [label],
-            "confidence_scores": [round(probability, 3)],
-            "uncertain_flags": [uncertain],
-            "suspicious_keywords": suspicious_keywords,
-        }
+
+        result["suspicious_keywords"] = suspicious_keywords
+        return result
 
     def predict_email_csv_batch(self, texts: list[str], model_type: str = "tfidf") -> Dict[str, Any]:
         """Run vectorized phishing-email inference for a batch of texts."""

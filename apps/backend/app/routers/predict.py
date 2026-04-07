@@ -62,7 +62,7 @@ def _build_text_response(input_data: TextInput, results: dict, elapsed_time: flo
     return {
         "status": "success",
         "text": text_display,
-        "input_type": input_data.input_type,
+        "input_type": "text",
         "prediction": prediction,
         "label": label,
         "confidence_score": confidence,
@@ -73,8 +73,8 @@ def _build_text_response(input_data: TextInput, results: dict, elapsed_time: flo
         "is_uncertain": uncertain,
         "risk_level": risk_level,
         "suspicious_keywords": results.get("suspicious_keywords", []),
-        "model_type": input_data.model_type or results.get("model_used"),
-        "model_used": results.get("model_used", input_data.model_type or input_data.input_type),
+        "model_type": "distilbert",
+        "model_used": results.get("model_used", "distilbert_text"),
         "elapsed_time": round(elapsed_time, 3),
     }
 
@@ -118,12 +118,11 @@ async def predict_text(input_data: TextInput, request: Request) -> JSONResponse:
     start_time = time.time()
     try:
         logger.info(
-            "Processing text prediction for %s using model: %s",
+            "Processing unified text prediction using DistilBERT (input_type=%s)",
             input_data.input_type,
-            input_data.model_type or "default",
         )
         service = get_prediction_service()
-        results = service.predict_text(input_data.text, input_data.input_type, input_data.model_type)
+        results = service.predict_text(input_data.text, model_type=input_data.model_type)
     except Exception as e:
         logger.error("Text prediction failed: %s", e)
         raise HTTPException(status_code=500, detail=str(e))
