@@ -40,6 +40,16 @@ jobs:
         with:
           bun-version: latest
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+
       - name: Cache bun dependencies
         uses: actions/cache@v4
         with:
@@ -61,6 +71,12 @@ jobs:
         run: |
           bun install
           bun run format
+
+      - name: Format backend
+        working-directory: apps/backend
+        run: |
+          uv tool run ruff format .
+          uv tool run ruff check . --fix
 
       - name: Check for changes
         id: changes

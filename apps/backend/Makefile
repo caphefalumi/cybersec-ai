@@ -1,4 +1,4 @@
-.PHONY: dev prod test install
+.PHONY: dev prod test install lint format
 
 install:
 	uv sync
@@ -14,3 +14,10 @@ prod:
 test:
 	uv sync
 	uv run pytest
+
+lint:
+	uv run ruff check .
+
+format:
+	uv run ruff format .
+	uv run ruff check . --fix

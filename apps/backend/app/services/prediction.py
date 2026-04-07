@@ -1,52 +1,55 @@
 """
 Prediction service - Coordinates model inference for all task types.
 """
-import logging
+
 import json
-from typing import Dict, Any, Literal, Optional
-from pathlib import Path
+import logging
 import math
-from collections import Counter
-import pandas as pd
-import numpy as np
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.linear_model import LogisticRegression
-import xgboost as xgb
 import pickle
 import re
+from collections import Counter
+from typing import Any, Literal
 from urllib.parse import urlparse
 
+import numpy as np
+import pandas as pd
+import xgboost as xgb
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+
 try:
+    import torch
     from transformers import (
         AutoModelForSequenceClassification,
         AutoTokenizer,
         DistilBertForSequenceClassification,
         DistilBertTokenizerFast,
     )
-    import torch
+
     TRANSFORMERS_AVAILABLE = True
 except ImportError:
     TRANSFORMERS_AVAILABLE = False
 
 try:
     from safetensors.torch import load_file as load_safetensors_file
+
     SAFETENSORS_AVAILABLE = True
 except ImportError:
     SAFETENSORS_AVAILABLE = False
 
-from .model_registry import get_model_registry, ModelType
+from .model_registry import ModelType, get_model_registry
 
 logger = logging.getLogger(__name__)
 
 
 # ===== URLSimilarityIndex Helper Functions =====
 
+
 def _extract_host(url: str) -> str:
     """Extract hostname from URL, handling various formats."""
     parsed = urlparse(url if "://" in str(url) else f"http://{url}")
     host = parsed.netloc or parsed.path.split("/")[0]
-    host = host.split("@")[-1].split(":")[0].lower()
-    return host
+    return host.split("@")[-1].split(":")[0].lower()
 
 
 def is_https(url: str) -> bool:
@@ -69,10 +72,19 @@ def preprocess_url_for_char_continuation(url: str) -> str:
         domain_core = parts[0]
     else:
         compound_tlds = {
-            "co.uk", "org.uk", "ac.uk", "gov.uk",
-            "com.au", "net.au", "org.au",
-            "co.jp", "co.kr",
-            "com.vn", "com.br", "com.cn", "com.sg",
+            "co.uk",
+            "org.uk",
+            "ac.uk",
+            "gov.uk",
+            "com.au",
+            "net.au",
+            "org.au",
+            "co.jp",
+            "co.kr",
+            "com.vn",
+            "com.br",
+            "com.cn",
+            "com.sg",
             "lg.jp",
         }
         last_two = ".".join(parts[-2:])
@@ -125,7 +137,7 @@ def extract_valid_chars(text: str) -> list[str]:
     return re.findall(r"[a-z0-9]", str(text).lower())
 
 
-def calculate_url_char_prob(url: str, prob_model: Dict[str, float]) -> float:
+def calculate_url_char_prob(url: str, prob_model: dict[str, float]) -> float:
     valid_chars = extract_valid_chars(url)
     n = len(valid_chars)
     if n == 0:
@@ -141,7 +153,7 @@ def _phishdataset_url_entropy(url: str) -> float:
     return -sum((count / total) * math.log2(count / total) for count in counts.values())
 
 
-def _extract_phishdataset_url_features(url: str) -> Dict[str, float]:
+def _extract_phishdataset_url_features(url: str) -> dict[str, float]:
     """Extract lexical URL features aligned with PhishDatasetBenchmark notebook."""
     url = str(url)
     try:
@@ -160,9 +172,21 @@ def _extract_phishdataset_url_features(url: str) -> Dict[str, float]:
 
     is_ip = int(bool(re.match(r"^\d{1,3}(\.\d{1,3}){3}$", domain_part)))
     suspicious_words = [
-        "login", "verify", "secure", "account", "update",
-        "bank", "paypal", "confirm", "signin", "password",
-        "credential", "free", "lucky", "bonus", "winner",
+        "login",
+        "verify",
+        "secure",
+        "account",
+        "update",
+        "bank",
+        "paypal",
+        "confirm",
+        "signin",
+        "password",
+        "credential",
+        "free",
+        "lucky",
+        "bonus",
+        "winner",
     ]
     url_lower = url.lower()
 
@@ -188,7 +212,12 @@ def _extract_phishdataset_url_features(url: str) -> Dict[str, float]:
         "has_port": int(":" in netloc and not is_ip),
         "has_double_slash": int("//" in path),
         "has_suspicious": int(any(word in url_lower for word in suspicious_words)),
-        "has_shortener": int(any(shortener in domain_part for shortener in ["bit.ly", "tinyurl", "goo.gl", "ow.ly", "t.co", "is.gd", "buff.ly"])),
+        "has_shortener": int(
+            any(
+                shortener in domain_part
+                for shortener in ["bit.ly", "tinyurl", "goo.gl", "ow.ly", "t.co", "is.gd", "buff.ly"]
+            )
+        ),
         "tld_length": len(tld),
         "sld_length": len(sld),
         "path_depth": path.count("/"),
@@ -261,19 +290,19 @@ class PredictionService:
     _DISTILBERT_MAX_LENGTH = 128
     _DISTILBERT_BATCH_SIZE = 128
     _CREDIT_CARD_CONFIDENCE_TEMPERATURE = 1.8
-    
+
     def __new__(cls):
         if cls._instance is None:
             cls._instance = super().__new__(cls)
             cls._instance._initialized = False
         return cls._instance
-    
+
     def __init__(self):
         if self._initialized:
             return
         self._initialized = True
         self.registry = get_model_registry()
-        self._fallback_models: Dict[str, Any] = {}
+        self._fallback_models: dict[str, Any] = {}
         self._distilbert_assets_dir = self.registry.models_dir / "distilBERT_assets"
         self._distilbert_model_dir = self._distilbert_assets_dir / "llm-all_model"
         self._text_transformer_model_dirs = {
@@ -281,8 +310,8 @@ class PredictionService:
             "tinybert": self.registry.models_dir / "tinyBERT",
             "electra_small_discriminator": self.registry.models_dir / "electra_small",
         }
-        self._text_transformer_assets: Dict[str, dict[str, Any]] = {}
-        self._url_char_prob_model: Dict[str, float] = {}
+        self._text_transformer_assets: dict[str, dict[str, Any]] = {}
+        self._url_char_prob_model: dict[str, float] = {}
         self._distilbert_tokenizer = None
         self._distilbert_model = None
         self._distilbert_device = None
@@ -302,7 +331,7 @@ class PredictionService:
                 logger.warning(f"URL char probabilities file not found: {prob_file}. URLCharProb will be 0.")
                 return
 
-            with open(prob_file, "r", encoding="utf-8") as f:
+            with open(prob_file, encoding="utf-8") as f:
                 loaded_probs = json.load(f)
 
             legit_char_prob = loaded_probs.get("legit_char_prob", {})
@@ -314,13 +343,13 @@ class PredictionService:
             logger.info(f"Loaded URL character probabilities from {prob_file}")
         except Exception as e:
             logger.warning(f"Failed to load URL character probabilities: {e}. URLCharProb will be 0.")
-    
+
     def _load_domain_indexes(self):
         """Load pre-built domain indexes from pickle file."""
         try:
             domain_indexes_file = self._distilbert_assets_dir / "domain_indexes_2026.pkl"
             if domain_indexes_file.exists():
-                with open(domain_indexes_file, 'rb') as f:
+                with open(domain_indexes_file, "rb") as f:
                     self._domain_index_by_first_len, self._domain_index_by_len = pickle.load(f)
                 logger.info(f"Loaded domain indexes from {domain_indexes_file}")
             else:
@@ -346,7 +375,9 @@ class PredictionService:
                 state_dict = load_safetensors_file(model_safetensors_path)
                 model.load_state_dict(state_dict, strict=False)
             elif model_safetensors_path.exists() and not SAFETENSORS_AVAILABLE:
-                logger.warning("model.safetensors found but safetensors package is unavailable; using default from_pretrained loading.")
+                logger.warning(
+                    "model.safetensors found but safetensors package is unavailable; using default from_pretrained loading."
+                )
 
             device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
             model.to(device)
@@ -423,7 +454,7 @@ class PredictionService:
         model_type: str,
         source_type: Literal["email", "sms", "text"] = "text",
         batch_size: int = _DISTILBERT_BATCH_SIZE,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         if not texts:
             return {
                 "predictions": [],
@@ -446,7 +477,7 @@ class PredictionService:
 
         with torch.no_grad():
             for start_idx in range(0, len(normalized_texts), batch_size):
-                batch_texts = normalized_texts[start_idx:start_idx + batch_size]
+                batch_texts = normalized_texts[start_idx : start_idx + batch_size]
                 inputs = tokenizer(
                     batch_texts,
                     padding="max_length",
@@ -476,7 +507,10 @@ class PredictionService:
                     prob_fraud_scores.append(round(prob_fraud, 6))
                     prob_legitimate_scores.append(round(prob_legitimate, 6))
 
-        uncertain_flags = [bool(max(fraud, legit) < 0.6) for fraud, legit in zip(prob_fraud_scores, prob_legitimate_scores)]
+        uncertain_flags = [
+            bool(max(fraud, legit) < 0.6)
+            for fraud, legit in zip(prob_fraud_scores, prob_legitimate_scores, strict=False)
+        ]
 
         return {
             "predictions": predictions,
@@ -489,21 +523,31 @@ class PredictionService:
         }
 
     def _leet_normalize(self, text: str) -> str:
-        mapping = str.maketrans({
-            "0": "o",
-            "1": "l",
-            "3": "e",
-            "4": "a",
-            "5": "s",
-            "7": "t",
-            "8": "b",
-        })
+        mapping = str.maketrans(
+            {
+                "0": "o",
+                "1": "l",
+                "3": "e",
+                "4": "a",
+                "5": "s",
+                "7": "t",
+                "8": "b",
+            }
+        )
         return text.translate(mapping)
 
     def _strip_common_phish_prefixes(self, domain: str) -> str:
         prefixes = [
-            "login-", "secure-", "verify-", "account-", "update-",
-            "auth-", "web-", "online-", "signin-", "my-",
+            "login-",
+            "secure-",
+            "verify-",
+            "account-",
+            "update-",
+            "auth-",
+            "web-",
+            "online-",
+            "signin-",
+            "my-",
         ]
         changed = True
         result = domain
@@ -511,7 +555,7 @@ class PredictionService:
             changed = False
             for prefix in prefixes:
                 if result.startswith(prefix):
-                    result = result[len(prefix):]
+                    result = result[len(prefix) :]
                     changed = True
         return result
 
@@ -547,7 +591,7 @@ class PredictionService:
         src_url: str,
         top_k: int = _DISTILBERT_TOP_SIMILAR_K,
         length_window: int = _DISTILBERT_USI_LENGTH_WINDOW,
-        candidate_limit: Optional[int] = _DISTILBERT_USI_CANDIDATE_LIMIT,
+        candidate_limit: int | None = _DISTILBERT_USI_CANDIDATE_LIMIT,
         rescue_prefix_len: int = 6,
         rescue_cap: int = 2000,
     ) -> list[tuple[str, float]]:
@@ -620,14 +664,15 @@ class PredictionService:
             if domain in variant_hit_set:
                 for src_form in score_src_forms:
                     alt_score = calculate_url_similarity_index(src_form, domain)
-                    if alt_score > score:
-                        score = alt_score
+                    score = max(score, alt_score)
             scored.append((domain, score))
 
         scored.sort(key=lambda item: item[1], reverse=True)
         return scored[:top_k]
-    
-    def _find_best_url_similarity_index(self, src_url: str, length_window: int = 5, candidate_limit: int = 6000) -> float:
+
+    def _find_best_url_similarity_index(
+        self, src_url: str, length_window: int = 5, candidate_limit: int = 6000
+    ) -> float:
         """
         Compare source URL to top domains and return the highest USI found.
         Uses pre-built domain indexes for practical performance.
@@ -639,11 +684,11 @@ class PredictionService:
             candidate_limit=candidate_limit,
         )
         return top_matches[0][1] if top_matches else 0.0
-    
+
     def _get_fallback_model(self, model_type: ModelType) -> Any:
         if model_type in self._fallback_models:
             return self._fallback_models[model_type]
-        
+
         if model_type == "random_forest":
             model = RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1)
             model.fit([[0] * 30], [0])
@@ -655,10 +700,10 @@ class PredictionService:
             model.fit([[0] * 30], [0])
         else:
             raise ValueError(f"Unknown model type: {model_type}")
-        
+
         self._fallback_models[model_type] = model
         return model
-    
+
     def _extract_url_features(self, url: str) -> list[float]:
         """Extract the 45 features expected by PhiUSIILPhishingURL models."""
         import re
@@ -666,7 +711,6 @@ class PredictionService:
 
         parsed = urlparse(url)
         domain = parsed.netloc or ""
-        path = parsed.path or ""
         full = url
 
         # Strip port from domain for length calc
@@ -678,7 +722,7 @@ class PredictionService:
         subdomains = parts[:-2] if len(parts) > 2 else []
 
         # Obfuscation chars: %, @, hex sequences
-        obf_chars = len(re.findall(r'%[0-9a-fA-F]{2}|@', full))
+        obf_chars = len(re.findall(r"%[0-9a-fA-F]{2}|@", full))
         obf_ratio = obf_chars / max(len(full), 1)
 
         letters = sum(1 for c in full if c.isalpha())
@@ -686,55 +730,55 @@ class PredictionService:
         special = sum(1 for c in full if not c.isalnum() and c not in "/:.-_?=&#%@")
 
         features = [
-            len(full),                                          # URLLength
-            len(domain_clean),                                  # DomainLength
-            1 if re.match(r'^\d{1,3}(\.\d{1,3}){3}$', domain_clean) else 0,  # IsDomainsIP
-            letters / max(len(full), 1),                        # CharContinuationRate
-            len(tld),                                           # TLDLength
-            len(subdomains),                                    # NoOfSubDomain
-            1 if obf_chars > 0 else 0,                         # HasObfuscation
-            obf_chars,                                          # NoOfObfuscatedChar
-            obf_ratio,                                          # ObfuscationRatio
-            letters,                                            # NoOfLettersInURL
-            letters / max(len(full), 1),                        # LetterRatioInURL
-            digits,                                             # NoOfDegitsInURL
-            digits / max(len(full), 1),                         # DegitRatioInURL
-            full.count("="),                                    # NoOfEqualsInURL
-            full.count("?"),                                    # NoOfQMarkInURL
-            full.count("&"),                                    # NoOfAmpersandInURL
-            special,                                            # NoOfOtherSpecialCharsInURL
-            special / max(len(full), 1),                        # SpacialCharRatioInURL
-            1 if parsed.scheme == "https" else 0,               # IsHTTPS
+            len(full),  # URLLength
+            len(domain_clean),  # DomainLength
+            1 if re.match(r"^\d{1,3}(\.\d{1,3}){3}$", domain_clean) else 0,  # IsDomainsIP
+            letters / max(len(full), 1),  # CharContinuationRate
+            len(tld),  # TLDLength
+            len(subdomains),  # NoOfSubDomain
+            1 if obf_chars > 0 else 0,  # HasObfuscation
+            obf_chars,  # NoOfObfuscatedChar
+            obf_ratio,  # ObfuscationRatio
+            letters,  # NoOfLettersInURL
+            letters / max(len(full), 1),  # LetterRatioInURL
+            digits,  # NoOfDegitsInURL
+            digits / max(len(full), 1),  # DegitRatioInURL
+            full.count("="),  # NoOfEqualsInURL
+            full.count("?"),  # NoOfQMarkInURL
+            full.count("&"),  # NoOfAmpersandInURL
+            special,  # NoOfOtherSpecialCharsInURL
+            special / max(len(full), 1),  # SpacialCharRatioInURL
+            1 if parsed.scheme == "https" else 0,  # IsHTTPS
             # Page-level features — default to 0 (not fetched)
-            0,   # LineOfCode
-            0,   # LargestLineLength
-            0,   # HasTitle
-            0,   # HasFavicon
-            0,   # Robots
-            0,   # IsResponsive
-            0,   # NoOfURLRedirect
-            0,   # NoOfSelfRedirect
-            0,   # HasDescription
-            0,   # NoOfPopup
-            0,   # NoOfiFrame
-            0,   # HasExternalFormSubmit
-            0,   # HasSocialNet
-            0,   # HasSubmitButton
-            0,   # HasHiddenFields
-            0,   # HasPasswordField
-            1 if "bank" in full.lower() else 0,                 # Bank
-            1 if "pay" in full.lower() else 0,                  # Pay
+            0,  # LineOfCode
+            0,  # LargestLineLength
+            0,  # HasTitle
+            0,  # HasFavicon
+            0,  # Robots
+            0,  # IsResponsive
+            0,  # NoOfURLRedirect
+            0,  # NoOfSelfRedirect
+            0,  # HasDescription
+            0,  # NoOfPopup
+            0,  # NoOfiFrame
+            0,  # HasExternalFormSubmit
+            0,  # HasSocialNet
+            0,  # HasSubmitButton
+            0,  # HasHiddenFields
+            0,  # HasPasswordField
+            1 if "bank" in full.lower() else 0,  # Bank
+            1 if "pay" in full.lower() else 0,  # Pay
             1 if "crypto" in full.lower() or "bitcoin" in full.lower() else 0,  # Crypto
-            0,   # HasCopyrightInfo
-            0,   # NoOfImage
-            0,   # NoOfCSS
-            0,   # NoOfJS
-            0,   # NoOfSelfRef
-            0,   # NoOfEmptyRef
-            0,   # NoOfExternalRef
+            0,  # HasCopyrightInfo
+            0,  # NoOfImage
+            0,  # NoOfCSS
+            0,  # NoOfJS
+            0,  # NoOfSelfRef
+            0,  # NoOfEmptyRef
+            0,  # NoOfExternalRef
         ]
         return features[:45]
-    
+
     def _extract_text_features(self, text: str) -> list[float]:
         features = []
         features.append(len(text))
@@ -743,7 +787,9 @@ class PredictionService:
         features.append(sum(1 for c in text if c.isdigit()))
         features.append(text.count("!"))
         features.append(text.count("?"))
-        features.append(1 if any(word in text.lower() for word in ["urgent", "verify", "suspended", "confirm", "click"]) else 0)
+        features.append(
+            1 if any(word in text.lower() for word in ["urgent", "verify", "suspended", "confirm", "click"]) else 0
+        )
         features.append(len([w for w in text.split() if len(w) > 10]))
         features.append(text.count("@"))
         features.append(sum(1 for c in text if c in "-_."))
@@ -761,14 +807,14 @@ class PredictionService:
         logits = np.log(clipped / (1.0 - clipped))
         scaled_logits = logits / float(temperature)
         return 1.0 / (1.0 + np.exp(-scaled_logits))
-    
+
     def predict_csv(
         self,
         df: pd.DataFrame,
         model_type: ModelType = "random_forest",
-        threshold_override: Optional[float] = None,
+        threshold_override: float | None = None,
         use_bundle_threshold: bool = True,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         def _normalize_col(name: str) -> str:
             return "".join(ch for ch in str(name).strip().lower() if ch.isalnum())
 
@@ -837,7 +883,9 @@ class PredictionService:
 
         # Path A: canonical 30-feature model input
         if model_name == "credit_card_1" or has_canonical_credit_card_schema:
-            expected_credit_card_columns = [normalized_col_map[key] for key in canonical_credit_card_keys if key in normalized_col_map]
+            expected_credit_card_columns = [
+                normalized_col_map[key] for key in canonical_credit_card_keys if key in normalized_col_map
+            ]
 
             if len(expected_credit_card_columns) < 5:
                 raise ValueError(
@@ -861,7 +909,12 @@ class PredictionService:
             model_feature_names = list(getattr(model, "feature_name_", []) or [])
             if not model_feature_names:
                 n_features = int(getattr(model, "n_features_in_", 30))
-                feature_cols = [col for col in df.columns if _normalize_col(col) not in {"id", "class", "label", "isfraud", "isfraud", "fraud", "target", "actual", "transactionid"}]
+                feature_cols = [
+                    col
+                    for col in df.columns
+                    if _normalize_col(col)
+                    not in {"id", "class", "label", "isfraud", "fraud", "target", "actual", "transactionid"}
+                ]
                 feature_cols = feature_cols[:n_features]
                 feature_df = df[feature_cols].copy()
                 for column in feature_df.columns:
@@ -884,7 +937,7 @@ class PredictionService:
 
                 # Keep feature names so LightGBM does not warn about invalid feature names.
                 X_input = aligned_df.fillna(-999.0).astype(float)
-        
+
         if hasattr(model, "predict_proba"):
             prob_fraud_raw = np.asarray(model.predict_proba(X_input)[:, 1], dtype=float)
             predictions = (prob_fraud_raw >= threshold).astype(int)
@@ -896,18 +949,20 @@ class PredictionService:
             predictions = np.asarray(model.predict(X_input), dtype=int)
             prob_fraud_raw = predictions.astype(float)
             prob_fraud_for_confidence = prob_fraud_raw
-        
+
         labels = ["Fraud" if p == 1 else "Legitimate" for p in predictions]
         prob_legitimate = 1.0 - prob_fraud_for_confidence
-        confidence_scores = np.where(predictions == 1, prob_fraud_for_confidence, prob_legitimate).astype(float).tolist()
+        confidence_scores = (
+            np.where(predictions == 1, prob_fraud_for_confidence, prob_legitimate).astype(float).tolist()
+        )
         uncertain_flags = [
             bool(max(fraud, legit) < 0.6)
-            for fraud, legit in zip(prob_fraud_for_confidence.tolist(), prob_legitimate.tolist())
+            for fraud, legit in zip(prob_fraud_for_confidence.tolist(), prob_legitimate.tolist(), strict=False)
         ]
-        
+
         fraud_count = int(sum(predictions))
         total_count = len(predictions)
-        
+
         return {
             "predictions": predictions.tolist(),
             "labels": labels,
@@ -923,55 +978,112 @@ class PredictionService:
             },
             "top_risk_items": [],
         }
-    
+
     # Feature names expected by PhishDataset notebook models (raw URL lexical features)
     _PHISHDATASET_URL_FEATURE_NAMES = [
-        "url_length", "domain_length", "path_length", "query_length", "num_dots",
-        "num_hyphens", "num_underscores", "num_slashes", "num_at", "num_question",
-        "num_equals", "num_ampersand", "num_percent", "num_digits", "num_subdomains",
-        "has_https", "has_http", "has_ip", "has_port", "has_double_slash",
-        "has_suspicious", "has_shortener", "tld_length", "sld_length", "path_depth",
-        "num_fragments", "url_entropy", "domain_entropy", "digit_ratio", "letter_ratio",
+        "url_length",
+        "domain_length",
+        "path_length",
+        "query_length",
+        "num_dots",
+        "num_hyphens",
+        "num_underscores",
+        "num_slashes",
+        "num_at",
+        "num_question",
+        "num_equals",
+        "num_ampersand",
+        "num_percent",
+        "num_digits",
+        "num_subdomains",
+        "has_https",
+        "has_http",
+        "has_ip",
+        "has_port",
+        "has_double_slash",
+        "has_suspicious",
+        "has_shortener",
+        "tld_length",
+        "sld_length",
+        "path_depth",
+        "num_fragments",
+        "url_entropy",
+        "domain_entropy",
+        "digit_ratio",
+        "letter_ratio",
     ]
 
     # Feature names expected by PhiUSIILPhishingURL models
     _URL_FEATURE_NAMES = [
-        "URLLength", "DomainLength", "IsDomainIP", "CharContinuationRate",
-        "TLDLength", "NoOfSubDomain", "HasObfuscation", "NoOfObfuscatedChar",
-        "ObfuscationRatio", "NoOfLettersInURL", "LetterRatioInURL",
-        "NoOfDegitsInURL", "DegitRatioInURL", "NoOfEqualsInURL", "NoOfQMarkInURL",
-        "NoOfAmpersandInURL", "NoOfOtherSpecialCharsInURL", "SpacialCharRatioInURL",
-        "IsHTTPS", "LineOfCode", "LargestLineLength", "HasTitle", "HasFavicon",
-        "Robots", "IsResponsive", "NoOfURLRedirect", "NoOfSelfRedirect",
-        "HasDescription", "NoOfPopup", "NoOfiFrame", "HasExternalFormSubmit",
-        "HasSocialNet", "HasSubmitButton", "HasHiddenFields", "HasPasswordField",
-        "Bank", "Pay", "Crypto", "HasCopyrightInfo", "NoOfImage", "NoOfCSS",
-        "NoOfJS", "NoOfSelfRef", "NoOfEmptyRef", "NoOfExternalRef",
+        "URLLength",
+        "DomainLength",
+        "IsDomainIP",
+        "CharContinuationRate",
+        "TLDLength",
+        "NoOfSubDomain",
+        "HasObfuscation",
+        "NoOfObfuscatedChar",
+        "ObfuscationRatio",
+        "NoOfLettersInURL",
+        "LetterRatioInURL",
+        "NoOfDegitsInURL",
+        "DegitRatioInURL",
+        "NoOfEqualsInURL",
+        "NoOfQMarkInURL",
+        "NoOfAmpersandInURL",
+        "NoOfOtherSpecialCharsInURL",
+        "SpacialCharRatioInURL",
+        "IsHTTPS",
+        "LineOfCode",
+        "LargestLineLength",
+        "HasTitle",
+        "HasFavicon",
+        "Robots",
+        "IsResponsive",
+        "NoOfURLRedirect",
+        "NoOfSelfRedirect",
+        "HasDescription",
+        "NoOfPopup",
+        "NoOfiFrame",
+        "HasExternalFormSubmit",
+        "HasSocialNet",
+        "HasSubmitButton",
+        "HasHiddenFields",
+        "HasPasswordField",
+        "Bank",
+        "Pay",
+        "Crypto",
+        "HasCopyrightInfo",
+        "NoOfImage",
+        "NoOfCSS",
+        "NoOfJS",
+        "NoOfSelfRef",
+        "NoOfEmptyRef",
+        "NoOfExternalRef",
     ]
 
-    def predict_url(self, url: str, model_type: str = "xgboost") -> Dict[str, Any]:
+    def predict_url(self, url: str, model_type: str = "xgboost") -> dict[str, Any]:
         """
         Predict if URL is phishing.
-        
+
         Args:
             url: URL to analyze
             model_type: One of 'xgboost', 'random_forest', or 'distilbert'
-                       
+
         Returns:
             Dictionary with predictions and metadata
         """
         url_normalized = clean_text(url)
         if not url_normalized:
             raise ValueError("URL cannot be empty")
-        
+
         logger.info(f"Model type requested: {model_type}")
-        
+
         if model_type == "distilbert":
             return self._predict_url_distilbert(url_normalized)
-        else:
-            # Default behavior for xgboost and random_forest
-            return self._predict_url_tree_models(url_normalized, model_type)
-    
+        # Default behavior for xgboost and random_forest
+        return self._predict_url_tree_models(url_normalized, model_type)
+
     def _extract_distilbert_features(self, url: str) -> tuple[float, float, float, float, list[tuple[str, float]]]:
         """Extract the 4 features needed for DistilBERT: URLSimilarityIndex, IsHTTPS, URLCharProb, CharContinuationRate."""
         top_similar_domains = self._find_top_k_similar_domains(
@@ -999,18 +1111,22 @@ class PredictionService:
         url_text_clean = clean_text_notebook_style(url)
         return (
             url_text_clean
-            + " URLSimilarityIndex=" + str(url_similarity_index)
-            + " IsHTTPS=" + str(https_flag)
-            + " URLCharProb=" + str(url_char_prob)
-            + " CharContinuationRate=" + str(continuation_rate)
+            + " URLSimilarityIndex="
+            + str(url_similarity_index)
+            + " IsHTTPS="
+            + str(https_flag)
+            + " URLCharProb="
+            + str(url_char_prob)
+            + " CharContinuationRate="
+            + str(continuation_rate)
         )
-    
-    def _predict_url_distilbert(self, url: str) -> Dict[str, Any]:
+
+    def _predict_url_distilbert(self, url: str) -> dict[str, Any]:
         """Predict URL using DistilBERT transformer model."""
         if not TRANSFORMERS_AVAILABLE:
             logger.error("transformers library not available for DistilBERT")
             raise RuntimeError("DistilBERT model requires transformers library. Please install it.")
-        
+
         try:
             if self._distilbert_tokenizer is None or self._distilbert_model is None or self._distilbert_device is None:
                 self._load_distilbert_assets()
@@ -1026,7 +1142,7 @@ class PredictionService:
                 char_continuation_rate,
                 top_similar_domains,
             ) = self._extract_distilbert_features(url)
-            
+
             # Log the URL before using the model
             logger.info(f"DistilBERT URL input: {url}")
             logger.info(
@@ -1054,13 +1170,13 @@ class PredictionService:
                 return_tensors="pt",
             )
             inputs = {key: val.to(self._distilbert_device) for key, val in inputs.items()}
-            
+
             # Inference
             with torch.no_grad():
                 outputs = self._distilbert_model(**inputs)
                 logits = outputs.logits
                 probs = torch.softmax(logits, dim=-1)
-            
+
             # Extract prediction
             prediction = 1 - int(torch.argmax(logits, dim=-1).item())
             prob_legitimate = 1 - float(probs[0, 0].item())
@@ -1073,7 +1189,9 @@ class PredictionService:
 
             top_similar_urls = [
                 {
-                    "similar_url": domain if str(domain).startswith(("http://", "https://")) else f"{preferred_scheme}://{domain}",
+                    "similar_url": domain
+                    if str(domain).startswith(("http://", "https://"))
+                    else f"{preferred_scheme}://{domain}",
                     "URLSimilarityIndex": round(score, 6),
                 }
                 for domain, score in top_similar_domains
@@ -1086,9 +1204,9 @@ class PredictionService:
                 "CharContinuationRate": round(char_continuation_rate, 6),
                 "top_similar_urls": top_similar_urls,
             }
-            
+
             logger.info(f"DistilBERT prediction: {label} (confidence: {confidence:.6f})")
-            
+
             return {
                 "predictions": [prediction],
                 "labels": [label],
@@ -1104,14 +1222,14 @@ class PredictionService:
             }
         except Exception as e:
             logger.error(f"DistilBERT prediction failed: {e}")
-            raise RuntimeError(f"DistilBERT model inference failed: {str(e)}")
+            raise RuntimeError(f"DistilBERT model inference failed: {e!s}")
 
     def predict_url_csv_distilbert(
         self,
         df: pd.DataFrame,
         url_column: str = "URL",
         batch_size: int = _DISTILBERT_BATCH_SIZE,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Run batched DistilBERT inference for URL CSV data with engineered features."""
         if not TRANSFORMERS_AVAILABLE:
             raise RuntimeError("DistilBERT model requires transformers library. Please install it.")
@@ -1125,10 +1243,7 @@ class PredictionService:
         ]
         missing_columns = [col for col in required_columns if col not in df.columns]
         if missing_columns:
-            raise ValueError(
-                "Missing required columns for DistilBERT URL CSV: "
-                + ", ".join(missing_columns)
-            )
+            raise ValueError("Missing required columns for DistilBERT URL CSV: " + ", ".join(missing_columns))
 
         if self._distilbert_tokenizer is None or self._distilbert_model is None or self._distilbert_device is None:
             self._load_distilbert_assets()
@@ -1152,10 +1267,14 @@ class PredictionService:
         url_text = df_work[url_column].apply(clean_text_notebook_style)
         texts = (
             url_text
-            + " URLSimilarityIndex=" + df_work["URLSimilarityIndex"].astype(str)
-            + " IsHTTPS=" + df_work["IsHTTPS"].astype(str)
-            + " URLCharProb=" + df_work["URLCharProb"].astype(str)
-            + " CharContinuationRate=" + df_work["CharContinuationRate"].astype(str)
+            + " URLSimilarityIndex="
+            + df_work["URLSimilarityIndex"].astype(str)
+            + " IsHTTPS="
+            + df_work["IsHTTPS"].astype(str)
+            + " URLCharProb="
+            + df_work["URLCharProb"].astype(str)
+            + " CharContinuationRate="
+            + df_work["CharContinuationRate"].astype(str)
         ).tolist()
 
         predictions: list[int] = []
@@ -1166,7 +1285,7 @@ class PredictionService:
 
         with torch.no_grad():
             for start_idx in range(0, len(texts), batch_size):
-                batch_texts = texts[start_idx:start_idx + batch_size]
+                batch_texts = texts[start_idx : start_idx + batch_size]
                 inputs = self._distilbert_tokenizer(
                     batch_texts,
                     padding=True,
@@ -1198,7 +1317,10 @@ class PredictionService:
                     prob_fraud_scores.append(round(prob_fraud, 6))
                     prob_legitimate_scores.append(round(prob_legitimate, 6))
 
-        uncertain_flags = [bool(max(fraud, legit) < 0.6) for fraud, legit in zip(prob_fraud_scores, prob_legitimate_scores)]
+        uncertain_flags = [
+            bool(max(fraud, legit) < 0.6)
+            for fraud, legit in zip(prob_fraud_scores, prob_legitimate_scores, strict=False)
+        ]
 
         return {
             "predictions": predictions,
@@ -1215,7 +1337,7 @@ class PredictionService:
         texts: list[str],
         source_type: Literal["email", "sms", "text"] = "text",
         batch_size: int = _DISTILBERT_BATCH_SIZE,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Run batched DistilBERT inference for text inputs aligned with notebook preprocessing."""
         return self._predict_transformer_text_batch(
             texts=texts,
@@ -1264,7 +1386,7 @@ class PredictionService:
             return None
 
         requested = min(max(float(requested_test_size), 0.05), 0.95)
-        n_test_requested = int(math.ceil(n_samples * requested))
+        n_test_requested = math.ceil(n_samples * requested)
 
         min_test = n_classes
         max_test = n_samples - n_classes
@@ -1281,9 +1403,16 @@ class PredictionService:
         url_column: str = "URLs",
         label_column: str = "Labels",
         requested_test_size: float = 0.2,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Train/evaluate using notebook-like PhishDataset settings and return full-row predictions."""
-        from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, roc_auc_score, confusion_matrix
+        from sklearn.metrics import (
+            accuracy_score,
+            confusion_matrix,
+            f1_score,
+            precision_score,
+            recall_score,
+            roc_auc_score,
+        )
         from sklearn.model_selection import train_test_split
 
         if url_column not in df.columns:
@@ -1315,8 +1444,7 @@ class PredictionService:
         if invalid_labels.any():
             invalid_indices = labels_numeric.index[invalid_labels].tolist()[:5]
             raise ValueError(
-                "PhishDataset labels must be binary values 0/1. "
-                f"Invalid row indices sample: {invalid_indices}"
+                f"PhishDataset labels must be binary values 0/1. Invalid row indices sample: {invalid_indices}"
             )
 
         labels = labels_numeric.astype(int)
@@ -1359,7 +1487,9 @@ class PredictionService:
             y_prob_full = np.array(fallback_result["prob_fraud_scores"], dtype=float)
 
             accuracy = float(accuracy_score(y_true_full, y_pred_full)) if len(y_true_full) > 0 else 0.0
-            precision = float(precision_score(y_true_full, y_pred_full, zero_division=0)) if len(y_true_full) > 0 else 0.0
+            precision = (
+                float(precision_score(y_true_full, y_pred_full, zero_division=0)) if len(y_true_full) > 0 else 0.0
+            )
             recall = float(recall_score(y_true_full, y_pred_full, zero_division=0)) if len(y_true_full) > 0 else 0.0
             f1 = float(f1_score(y_true_full, y_pred_full, zero_division=0)) if len(y_true_full) > 0 else 0.0
 
@@ -1395,7 +1525,7 @@ class PredictionService:
                 },
                 "model_used": str(fallback_result.get("model_used", f"fallback_{model_type}")),
                 "evaluation_mode": "full_dataset_fallback",
-                "evaluation_rows": int(len(y_true_full)),
+                "evaluation_rows": len(y_true_full),
             }
 
         X_train, X_eval, y_train, y_eval = train_test_split(
@@ -1463,7 +1593,7 @@ class PredictionService:
             },
             "model_used": f"notebook_retrained_{model_type}",
             "evaluation_mode": "holdout_split",
-            "evaluation_rows": int(len(y_eval)),
+            "evaluation_rows": len(y_eval),
         }
 
     def predict_url_csv_tree_models(
@@ -1472,7 +1602,7 @@ class PredictionService:
         model_type: Literal["random_forest", "xgboost"],
         schema_variant: Literal["phishdataset_raw", "phiusiil_features"],
         url_column: str = "URL",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Run phishing URL CSV inference for Random Forest/XGBoost across both notebook schemas."""
         model, resolved_model_name = self._load_phishing_url_csv_tree_model(model_type, schema_variant)
 
@@ -1497,9 +1627,7 @@ class PredictionService:
                 features[column] = pd.to_numeric(features[column], errors="coerce")
 
             if features.isnull().any().any():
-                raise ValueError(
-                    "PhiUSIIL feature columns contain non-numeric or missing values required by the model"
-                )
+                raise ValueError("PhiUSIIL feature columns contain non-numeric or missing values required by the model")
 
         raw_predictions = model.predict(features)
 
@@ -1507,10 +1635,7 @@ class PredictionService:
             probabilities = model.predict_proba(features)
             classes = [int(value) for value in list(getattr(model, "classes_", []))]
 
-            if schema_variant == "phiusiil_features":
-                fraud_class = 0
-            else:
-                fraud_class = 1
+            fraud_class = 0 if schema_variant == "phiusiil_features" else 1
 
             if fraud_class in classes:
                 fraud_index = classes.index(fraud_class)
@@ -1530,7 +1655,10 @@ class PredictionService:
         prob_legitimate_scores = 1.0 - prob_fraud_scores
         confidence_scores = np.where(predictions == 1, prob_fraud_scores, prob_legitimate_scores)
         labels = ["Fraud" if prediction == 1 else "Legitimate" for prediction in predictions.tolist()]
-        uncertain_flags = [bool(max(fraud, legit) < 0.6) for fraud, legit in zip(prob_fraud_scores, prob_legitimate_scores)]
+        uncertain_flags = [
+            bool(max(fraud, legit) < 0.6)
+            for fraud, legit in zip(prob_fraud_scores, prob_legitimate_scores, strict=False)
+        ]
 
         return {
             "predictions": predictions.astype(int).tolist(),
@@ -1542,21 +1670,21 @@ class PredictionService:
             "model_used": resolved_model_name,
             "schema_variant": schema_variant,
         }
-    
-    def _predict_url_tree_models(self, url: str, preferred_model: str = "xgboost") -> Dict[str, Any]:
+
+    def _predict_url_tree_models(self, url: str, preferred_model: str = "xgboost") -> dict[str, Any]:
         """Predict URL using tree-based models (XGBoost or Random Forest)."""
         # Log the URL before using the model
         logger.info(f"Tree model URL input: {url}")
-        
+
         # Determine model loading order
         if preferred_model == "random_forest":
             model_order = ["PhiUSIILPhishingURL_random_forest", "PhiUSIILPhishingURL_xgboost"]
         else:  # xgboost is default
             model_order = ["PhiUSIILPhishingURL_xgboost", "PhiUSIILPhishingURL_random_forest"]
-        
+
         model = None
         loaded_model_name = None
-        
+
         for model_name in model_order:
             try:
                 model = self.registry.load_model(model_name)
@@ -1570,10 +1698,10 @@ class PredictionService:
             logger.warning("No URL phishing model found, using fallback random_forest")
             model = self._get_fallback_model("random_forest")
             loaded_model_name = "fallback_random_forest"
-        
+
         feature_values = self._extract_url_features(url)
         features = pd.DataFrame([feature_values], columns=self._URL_FEATURE_NAMES)
-        
+
         prediction = int(model.predict(features)[0])
         if hasattr(model, "predict_proba"):
             proba = model.predict_proba(features)[0]
@@ -1582,10 +1710,10 @@ class PredictionService:
         else:
             probability = float(prediction)
             phishing_prob = probability
-        
+
         label = "Phishing" if prediction == 1 else "Safe"
         uncertain = bool(probability < 0.6)
-        
+
         return {
             "predictions": [prediction],
             "labels": [label],
@@ -1595,13 +1723,13 @@ class PredictionService:
             "model_used": loaded_model_name,
             "original_data": {"features": {"url_length": len(url), "has_https": url.startswith("https")}},
         }
-    
+
     def predict_text(
         self,
         text: str,
         text_type: Literal["text", "email", "sms"] = "text",
         model_type: str | None = None,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         _ = text_type
         if model_type not in {None, "distilbert"}:
             raise ValueError("Only DistilBERT is supported for single text prediction")
@@ -1615,7 +1743,7 @@ class PredictionService:
         result["suspicious_keywords"] = suspicious_keywords
         return result
 
-    def predict_email_csv_batch(self, texts: list[str], model_type: str = "tfidf") -> Dict[str, Any]:
+    def predict_email_csv_batch(self, texts: list[str], model_type: str = "tfidf") -> dict[str, Any]:
         """Run vectorized phishing-email inference for a batch of texts."""
         if not texts:
             return {
@@ -1665,7 +1793,9 @@ class PredictionService:
         legit_probs = 1.0 - fraud_probs
         confidence_scores = np.where(predictions == 1, fraud_probs, legit_probs)
         labels = ["Fraud" if prediction == 1 else "Legitimate" for prediction in predictions.tolist()]
-        uncertain_flags = [bool(max(fraud, legit) < 0.6) for fraud, legit in zip(fraud_probs, legit_probs)]
+        uncertain_flags = [
+            bool(max(fraud, legit) < 0.6) for fraud, legit in zip(fraud_probs, legit_probs, strict=False)
+        ]
 
         return {
             "predictions": predictions.astype(int).tolist(),
@@ -1677,7 +1807,7 @@ class PredictionService:
             "model_used": "email" if model_type in {"tfidf", "random_forest", "distilbert"} else model_type,
         }
 
-    def predict_sms_csv_batch(self, texts: list[str], model_type: str = "distilbert") -> Dict[str, Any]:
+    def predict_sms_csv_batch(self, texts: list[str], model_type: str = "distilbert") -> dict[str, Any]:
         """Run phishing-SMS inference for a batch of texts."""
         if model_type not in {"distilbert", "tinybert", "electra_small_discriminator"}:
             raise ValueError(
@@ -1693,7 +1823,7 @@ class PredictionService:
         )
 
 
-_service: Optional[PredictionService] = None
+_service: PredictionService | None = None
 
 
 def get_prediction_service() -> PredictionService:

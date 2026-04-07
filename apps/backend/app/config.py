@@ -4,6 +4,7 @@ Application configuration loaded from environment variables.
 Best practice: centralize all environment-based settings here instead of
 scattering os.environ.get() calls throughout the codebase.
 """
+
 from __future__ import annotations
 
 import os
@@ -14,9 +15,7 @@ class Settings:
 
     # API Identity
     APP_TITLE: str = "Cybersecurity AI API"
-    APP_DESCRIPTION: str = (
-        "AI-powered fraud detection, phishing URL detection, text analysis, and AI chatbot"
-    )
+    APP_DESCRIPTION: str = "AI-powered fraud detection, phishing URL detection, text analysis, and AI chatbot"
     APP_VERSION: str = "2.0.0"
 
     # Cloudflare Worker (history store)

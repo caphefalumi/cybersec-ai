@@ -1,12 +1,12 @@
+import contextlib
+import csv
 import logging
 import os
 import tempfile
 import uuid
-import csv
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from threading import Lock
-from threading import Thread
+from threading import Lock, Thread
 from typing import Any
 
 from fastapi import Request
@@ -24,39 +24,140 @@ ALLOWED_MODELS_BY_TASK = {
 URL_LABEL_CANDIDATES = ["label", "Label", "Labels", "CLASS_LABEL", "Class", "Result", "is_phishing", "Actual"]
 URL_COLUMN_CANDIDATES = ["URLs", "URL", "url", "Url"]
 EMAIL_LABEL_CANDIDATES = [
-    "label", "Label", "Labels", "Email Type", "email_type", "type", "Category", "Target", "Actual",
+    "label",
+    "Label",
+    "Labels",
+    "Email Type",
+    "email_type",
+    "type",
+    "Category",
+    "Target",
+    "Actual",
 ]
 EMAIL_TEXT_COLUMN_CANDIDATES = [
-    "text", "Text", "email", "Email", "body", "Body", "message", "Message", "content", "Content", "Email Text",
+    "text",
+    "Text",
+    "email",
+    "Email",
+    "body",
+    "Body",
+    "message",
+    "Message",
+    "content",
+    "Content",
+    "Email Text",
 ]
 SMS_LABEL_CANDIDATES = [
-    "label", "Label", "Labels", "SMS Type", "sms_type", "type", "Type", "Category", "Target", "Actual", "is_spam", "is_phishing",
+    "label",
+    "Label",
+    "Labels",
+    "SMS Type",
+    "sms_type",
+    "type",
+    "Type",
+    "Category",
+    "Target",
+    "Actual",
+    "is_spam",
+    "is_phishing",
 ]
 SMS_TEXT_COLUMN_CANDIDATES = [
-    "TEXT", "text", "Text", "message", "Message", "sms", "SMS", "content", "Content", "SMS Text",
+    "TEXT",
+    "text",
+    "Text",
+    "message",
+    "Message",
+    "sms",
+    "SMS",
+    "content",
+    "Content",
+    "SMS Text",
 ]
 SMS_LABEL_CANDIDATES = [
-    "label", "Label", "Labels", "SMS Type", "sms_type", "type", "Type", "Category", "Target", "Actual", "is_spam", "is_phishing",
+    "label",
+    "Label",
+    "Labels",
+    "SMS Type",
+    "sms_type",
+    "type",
+    "Type",
+    "Category",
+    "Target",
+    "Actual",
+    "is_spam",
+    "is_phishing",
 ]
 SMS_TEXT_COLUMN_CANDIDATES = [
-    "TEXT", "text", "Text", "message", "Message", "sms", "SMS", "content", "Content", "SMS Text",
+    "TEXT",
+    "text",
+    "Text",
+    "message",
+    "Message",
+    "sms",
+    "SMS",
+    "content",
+    "Content",
+    "SMS Text",
 ]
 CARD_LABEL_CANDIDATES = [
-    "Class", "class", "label", "Label", "is_fraud", "isFraud", "IsFraud", "fraud", "target", "Target",
+    "Class",
+    "class",
+    "label",
+    "Label",
+    "is_fraud",
+    "isFraud",
+    "IsFraud",
+    "fraud",
+    "target",
+    "Target",
 ]
 CARD_ID_CANDIDATES = ["id", "Id", "ID", "transaction_id", "TransactionID"]
 PHIUSIIL_TREE_REQUIRED_COLUMNS = [
-    "URLLength", "DomainLength", "IsDomainIP", "CharContinuationRate",
-    "TLDLength", "NoOfSubDomain", "HasObfuscation", "NoOfObfuscatedChar",
-    "ObfuscationRatio", "NoOfLettersInURL", "LetterRatioInURL",
-    "NoOfDegitsInURL", "DegitRatioInURL", "NoOfEqualsInURL", "NoOfQMarkInURL",
-    "NoOfAmpersandInURL", "NoOfOtherSpecialCharsInURL", "SpacialCharRatioInURL",
-    "IsHTTPS", "LineOfCode", "LargestLineLength", "HasTitle", "HasFavicon",
-    "Robots", "IsResponsive", "NoOfURLRedirect", "NoOfSelfRedirect",
-    "HasDescription", "NoOfPopup", "NoOfiFrame", "HasExternalFormSubmit",
-    "HasSocialNet", "HasSubmitButton", "HasHiddenFields", "HasPasswordField",
-    "Bank", "Pay", "Crypto", "HasCopyrightInfo", "NoOfImage", "NoOfCSS",
-    "NoOfJS", "NoOfSelfRef", "NoOfEmptyRef", "NoOfExternalRef",
+    "URLLength",
+    "DomainLength",
+    "IsDomainIP",
+    "CharContinuationRate",
+    "TLDLength",
+    "NoOfSubDomain",
+    "HasObfuscation",
+    "NoOfObfuscatedChar",
+    "ObfuscationRatio",
+    "NoOfLettersInURL",
+    "LetterRatioInURL",
+    "NoOfDegitsInURL",
+    "DegitRatioInURL",
+    "NoOfEqualsInURL",
+    "NoOfQMarkInURL",
+    "NoOfAmpersandInURL",
+    "NoOfOtherSpecialCharsInURL",
+    "SpacialCharRatioInURL",
+    "IsHTTPS",
+    "LineOfCode",
+    "LargestLineLength",
+    "HasTitle",
+    "HasFavicon",
+    "Robots",
+    "IsResponsive",
+    "NoOfURLRedirect",
+    "NoOfSelfRedirect",
+    "HasDescription",
+    "NoOfPopup",
+    "NoOfiFrame",
+    "HasExternalFormSubmit",
+    "HasSocialNet",
+    "HasSubmitButton",
+    "HasHiddenFields",
+    "HasPasswordField",
+    "Bank",
+    "Pay",
+    "Crypto",
+    "HasCopyrightInfo",
+    "NoOfImage",
+    "NoOfCSS",
+    "NoOfJS",
+    "NoOfSelfRef",
+    "NoOfEmptyRef",
+    "NoOfExternalRef",
 ]
 MAX_UPLOAD_SIZE_BYTES = 700 * 1024 * 1024
 MAX_DISTILBERT_URL_ROWS = 300000
@@ -75,7 +176,7 @@ UPLOAD_JOBS_LOCK = Lock()
 
 
 def _utc_now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _detect_label_column(df_columns: list[str]) -> str | None:
@@ -173,7 +274,18 @@ def _normalize_credit_card_label(value) -> int | None:
     except Exception:
         pass
 
-    if normalized in {"0", "legitimate", "safe", "benign", "false", "non fraud", "normal", "not fraud", "genuine", "clean"}:
+    if normalized in {
+        "0",
+        "legitimate",
+        "safe",
+        "benign",
+        "false",
+        "non fraud",
+        "normal",
+        "not fraud",
+        "genuine",
+        "clean",
+    }:
         return 0
     if normalized in {"1", "fraud", "phishing", "malicious", "true", "anomaly", "attack", "scam"}:
         return 1
@@ -206,11 +318,32 @@ def _normalize_email_label(value) -> int | None:
         pass
 
     legitimate_exact = {
-        "0", "legitimate", "ham", "safe", "benign", "normal", "false", "not phishing", "non phishing",
-        "non-phishing", "not spam", "non spam", "clean", "genuine", "real",
+        "0",
+        "legitimate",
+        "ham",
+        "safe",
+        "benign",
+        "normal",
+        "false",
+        "not phishing",
+        "non phishing",
+        "non-phishing",
+        "not spam",
+        "non spam",
+        "clean",
+        "genuine",
+        "real",
     }
     fraud_exact = {
-        "1", "phishing", "spam", "fraud", "malicious", "true", "junk", "scam", "suspicious",
+        "1",
+        "phishing",
+        "spam",
+        "fraud",
+        "malicious",
+        "true",
+        "junk",
+        "scam",
+        "suspicious",
     }
 
     if normalized in legitimate_exact:
@@ -249,11 +382,31 @@ def _normalize_sms_label(value) -> int | None:
         pass
 
     legitimate_exact = {
-        "0", "ham", "legitimate", "safe", "benign", "normal", "false", "not spam", "non spam",
-        "non-spam", "clean", "genuine", "real",
+        "0",
+        "ham",
+        "legitimate",
+        "safe",
+        "benign",
+        "normal",
+        "false",
+        "not spam",
+        "non spam",
+        "non-spam",
+        "clean",
+        "genuine",
+        "real",
     }
     fraud_exact = {
-        "1", "spam", "smishing", "phishing", "fraud", "malicious", "true", "junk", "scam", "suspicious",
+        "1",
+        "spam",
+        "smishing",
+        "phishing",
+        "fraud",
+        "malicious",
+        "true",
+        "junk",
+        "scam",
+        "suspicious",
     }
 
     if normalized in legitimate_exact:
@@ -292,11 +445,31 @@ def _normalize_sms_label(value) -> int | None:
         pass
 
     legitimate_exact = {
-        "0", "ham", "legitimate", "safe", "benign", "normal", "false", "not spam", "non spam",
-        "non-spam", "clean", "genuine", "real",
+        "0",
+        "ham",
+        "legitimate",
+        "safe",
+        "benign",
+        "normal",
+        "false",
+        "not spam",
+        "non spam",
+        "non-spam",
+        "clean",
+        "genuine",
+        "real",
     }
     fraud_exact = {
-        "1", "spam", "smishing", "phishing", "fraud", "malicious", "true", "junk", "scam", "suspicious",
+        "1",
+        "spam",
+        "smishing",
+        "phishing",
+        "fraud",
+        "malicious",
+        "true",
+        "junk",
+        "scam",
+        "suspicious",
     }
 
     if normalized in legitimate_exact:
@@ -351,7 +524,7 @@ def _select_best_email_label_column(file_path: Path, column_names: list[str], te
         normalized_values = series.map(_normalize_email_label)
         valid_mask = normalized_values.notna()
         valid_count = int(valid_mask.sum())
-        total_count = int(len(series))
+        total_count = len(series)
         valid_ratio = (valid_count / total_count) if total_count > 0 else 0.0
 
         class_count = int(normalized_values[valid_mask].nunique()) if valid_count > 0 else 0
@@ -384,7 +557,9 @@ def _select_best_sms_label_column(file_path: Path, column_names: list[str], text
         normalized_name = str(column).strip().lower()
         if normalized_name in {str(text_column).strip().lower() if text_column else ""}:
             continue
-        if any(token in normalized_name for token in ["label", "class", "target", "result", "is_", "type", "spam", "phish"]):
+        if any(
+            token in normalized_name for token in ["label", "class", "target", "result", "is_", "type", "spam", "phish"]
+        ):
             if column not in inferred_candidates:
                 inferred_candidates.append(column)
 
@@ -408,7 +583,7 @@ def _select_best_sms_label_column(file_path: Path, column_names: list[str], text
         normalized_values = series.map(_normalize_sms_label)
         valid_mask = normalized_values.notna()
         valid_count = int(valid_mask.sum())
-        total_count = int(len(series))
+        total_count = len(series)
         valid_ratio = (valid_count / total_count) if total_count > 0 else 0.0
 
         class_count = int(normalized_values[valid_mask].nunique()) if valid_count > 0 else 0
@@ -441,7 +616,9 @@ def _select_best_sms_label_column(file_path: Path, column_names: list[str], text
         normalized_name = str(column).strip().lower()
         if normalized_name in {str(text_column).strip().lower() if text_column else ""}:
             continue
-        if any(token in normalized_name for token in ["label", "class", "target", "result", "is_", "type", "spam", "phish"]):
+        if any(
+            token in normalized_name for token in ["label", "class", "target", "result", "is_", "type", "spam", "phish"]
+        ):
             if column not in inferred_candidates:
                 inferred_candidates.append(column)
 
@@ -465,7 +642,7 @@ def _select_best_sms_label_column(file_path: Path, column_names: list[str], text
         normalized_values = series.map(_normalize_sms_label)
         valid_mask = normalized_values.notna()
         valid_count = int(valid_mask.sum())
-        total_count = int(len(series))
+        total_count = len(series)
         valid_ratio = (valid_count / total_count) if total_count > 0 else 0.0
 
         class_count = int(normalized_values[valid_mask].nunique()) if valid_count > 0 else 0
@@ -543,7 +720,7 @@ def _select_best_credit_card_label_column(file_path: Path, column_names: list[st
         normalized_values = series.map(_normalize_credit_card_label)
         valid_mask = normalized_values.notna()
         valid_count = int(valid_mask.sum())
-        total_count = int(len(series))
+        total_count = len(series)
         valid_ratio = (valid_count / total_count) if total_count > 0 else 0.0
 
         class_count = int(normalized_values[valid_mask].nunique()) if valid_count > 0 else 0
@@ -604,7 +781,7 @@ def _count_csv_rows(file_path: Path) -> int:
 
 def _detect_csv_delimiter(file_path: Path, default: str = ",") -> str:
     try:
-        with open(file_path, "r", encoding="utf-8", errors="ignore") as file_handle:
+        with open(file_path, encoding="utf-8", errors="ignore") as file_handle:
             sample = file_handle.read(4096)
 
         if not sample:
@@ -619,10 +796,7 @@ def _detect_csv_delimiter(file_path: Path, default: str = ",") -> str:
 def _parse_rows_to_predict(value: str | None) -> tuple[str, int | None]:
     normalized = (value or "all").strip().lower()
     if normalized not in ROWS_TO_PREDICT_OPTIONS:
-        raise ValueError(
-            "Invalid rows_to_predict. Allowed values are: "
-            + ", ".join(ROWS_TO_PREDICT_OPTIONS.keys())
-        )
+        raise ValueError("Invalid rows_to_predict. Allowed values are: " + ", ".join(ROWS_TO_PREDICT_OPTIONS.keys()))
     return normalized, ROWS_TO_PREDICT_OPTIONS[normalized]
 
 
@@ -673,7 +847,7 @@ def _create_job(
     rows_total = min(rows_available, rows_to_predict_limit) if rows_to_predict_limit is not None else rows_available
     # Calculate initial batches_total (will be recalculated by model builder with correct chunk size)
     batches_total = max(1, (rows_total + CSV_CHUNK_SIZE - 1) // CSV_CHUNK_SIZE) if rows_total > 0 else 0
-    
+
     with UPLOAD_JOBS_LOCK:
         UPLOAD_JOBS[job_id] = {
             "job_id": job_id,
@@ -736,15 +910,12 @@ def _build_url_distilbert_async_result(
     missing_columns = [col for col in required_columns if col not in column_names]
     if missing_columns:
         raise ValueError(
-            "CSV schema mismatch for phishing_url + distilbert. Missing required columns: "
-            + ", ".join(missing_columns)
+            "CSV schema mismatch for phishing_url + distilbert. Missing required columns: " + ", ".join(missing_columns)
         )
 
     label_column = _detect_label_column(column_names)
     if not label_column:
-        raise ValueError(
-            "Missing label column. Expected one of: " + ", ".join(URL_LABEL_CANDIDATES)
-        )
+        raise ValueError("Missing label column. Expected one of: " + ", ".join(URL_LABEL_CANDIDATES))
 
     rows_available = _count_csv_rows(file_path)
     rows_total = min(rows_available, rows_to_predict_limit) if rows_to_predict_limit is not None else rows_available
@@ -780,9 +951,11 @@ def _build_url_distilbert_async_result(
     auc_scores: list[float] = []
     captured_rows: list[dict[str, Any]] = []
 
-    selected_columns = required_columns + [label_column]
+    selected_columns = [*required_columns, label_column]
     row_offset = 0
-    for batch_index, chunk in enumerate(pd.read_csv(file_path, usecols=selected_columns, chunksize=chunk_size), start=1):
+    for batch_index, chunk in enumerate(
+        pd.read_csv(file_path, usecols=selected_columns, chunksize=chunk_size), start=1
+    ):
         remaining_rows = rows_total - total_count
         if remaining_rows <= 0:
             break
@@ -937,9 +1110,7 @@ def _build_url_tree_models_async_result(
 
     label_column = _detect_label_column(column_names)
     if not label_column:
-        raise ValueError(
-            "Missing label column. Expected one of: " + ", ".join(URL_LABEL_CANDIDATES)
-        )
+        raise ValueError("Missing label column. Expected one of: " + ", ".join(URL_LABEL_CANDIDATES))
 
     schema_variant, url_column = _detect_phishing_url_tree_schema(column_names)
 
@@ -1120,7 +1291,9 @@ def _build_url_tree_models_async_result(
         }
 
     row_offset = 0
-    for batch_index, chunk in enumerate(pd.read_csv(file_path, usecols=selected_columns, chunksize=CSV_CHUNK_SIZE), start=1):
+    for batch_index, chunk in enumerate(
+        pd.read_csv(file_path, usecols=selected_columns, chunksize=CSV_CHUNK_SIZE), start=1
+    ):
         remaining_rows = rows_total - total_count
         if remaining_rows <= 0:
             break
@@ -1294,10 +1467,7 @@ def _build_mock_async_result(
         remaining = preview_limit - rows_collected
         chunk_slice = chunk.iloc[:remaining].copy()
         for _, row in chunk_slice.iterrows():
-            row_dict = {
-                column: _sanitize_json_value(row.get(column))
-                for column in column_names
-            }
+            row_dict = {column: _sanitize_json_value(row.get(column)) for column in column_names}
             echo_rows.append(row_dict)
 
             actual_binary = _normalize_actual_label(row.get(label_column)) if label_column else None
@@ -1306,11 +1476,7 @@ def _build_mock_async_result(
 
             prediction_frame.append(
                 {
-                    "URL": str(
-                        row_dict.get("URL")
-                        or row_dict.get("url")
-                        or row_dict.get(column_names[0], "")
-                    ),
+                    "URL": str(row_dict.get("URL") or row_dict.get("url") or row_dict.get(column_names[0], "")),
                     "Predict": "Fraud" if actual_binary == 1 else "Legitimate",
                     "Actual": "Fraud" if actual_binary == 1 else "Legitimate",
                     "is_correct": True,
@@ -1456,7 +1622,7 @@ def _build_credit_card_async_result(
 
         for idx, prediction in enumerate(predicted_binary):
             actual = actual_binary[idx]
-            is_correct = (actual is not None and prediction == actual)
+            is_correct = actual is not None and prediction == actual
             if is_correct:
                 correct_count += 1
 
@@ -1600,7 +1766,9 @@ def _build_email_async_result(
     text_column = _detect_first_existing_column(column_names, EMAIL_TEXT_COLUMN_CANDIDATES)
 
     if not text_column:
-        object_like_columns = [col for col in column_names if str(col).lower() not in {str(label_column).lower() if label_column else ""}]
+        object_like_columns = [
+            col for col in column_names if str(col).lower() not in {str(label_column).lower() if label_column else ""}
+        ]
         if object_like_columns:
             text_column = object_like_columns[0]
 
@@ -1609,8 +1777,7 @@ def _build_email_async_result(
 
     if not text_column:
         raise ValueError(
-            "Unable to detect email text/content column. Expected one of: "
-            + ", ".join(EMAIL_TEXT_COLUMN_CANDIDATES)
+            "Unable to detect email text/content column. Expected one of: " + ", ".join(EMAIL_TEXT_COLUMN_CANDIDATES)
         )
 
     rows_available = _count_csv_rows(file_path)
@@ -1646,7 +1813,9 @@ def _build_email_async_result(
         selected_columns.append(label_column)
 
     row_offset = 0
-    for batch_index, chunk in enumerate(pd.read_csv(file_path, usecols=selected_columns, chunksize=chunk_size), start=1):
+    for batch_index, chunk in enumerate(
+        pd.read_csv(file_path, usecols=selected_columns, chunksize=chunk_size), start=1
+    ):
         remaining_rows = rows_total - total_count
         if remaining_rows <= 0:
             break
@@ -1686,7 +1855,7 @@ def _build_email_async_result(
 
         for idx, prediction in enumerate(predicted_binary):
             actual = actual_binary[idx]
-            is_correct = (actual is not None and prediction == actual)
+            is_correct = actual is not None and prediction == actual
             if is_correct:
                 correct_count += 1
 
@@ -1815,7 +1984,9 @@ def _build_sms_async_result(
     text_column = _detect_first_existing_column(column_names, SMS_TEXT_COLUMN_CANDIDATES)
 
     if not text_column:
-        object_like_columns = [col for col in column_names if str(col).lower() not in {str(label_column).lower() if label_column else ""}]
+        object_like_columns = [
+            col for col in column_names if str(col).lower() not in {str(label_column).lower() if label_column else ""}
+        ]
         if object_like_columns:
             text_column = object_like_columns[0]
 
@@ -1824,8 +1995,7 @@ def _build_sms_async_result(
 
     if not text_column:
         raise ValueError(
-            "Unable to detect SMS text/content column. Expected one of: "
-            + ", ".join(SMS_TEXT_COLUMN_CANDIDATES)
+            "Unable to detect SMS text/content column. Expected one of: " + ", ".join(SMS_TEXT_COLUMN_CANDIDATES)
         )
 
     rows_available = _count_csv_rows(file_path)
@@ -1860,7 +2030,9 @@ def _build_sms_async_result(
     if label_column and label_column not in selected_columns:
         selected_columns.append(label_column)
 
-    for batch_index, chunk in enumerate(pd.read_csv(file_path, usecols=selected_columns, chunksize=chunk_size), start=1):
+    for batch_index, chunk in enumerate(
+        pd.read_csv(file_path, usecols=selected_columns, chunksize=chunk_size), start=1
+    ):
         remaining_rows = rows_total - total_count
         if remaining_rows <= 0:
             break
@@ -1891,7 +2063,7 @@ def _build_sms_async_result(
 
         for idx, prediction in enumerate(predicted_binary):
             actual = actual_binary[idx]
-            is_correct = (actual is not None and prediction == actual)
+            is_correct = actual is not None and prediction == actual
             if is_correct:
                 correct_count += 1
 
@@ -2019,7 +2191,9 @@ def _build_sms_async_result(
     text_column = _detect_first_existing_column(column_names, SMS_TEXT_COLUMN_CANDIDATES)
 
     if not text_column:
-        object_like_columns = [col for col in column_names if str(col).lower() not in {str(label_column).lower() if label_column else ""}]
+        object_like_columns = [
+            col for col in column_names if str(col).lower() not in {str(label_column).lower() if label_column else ""}
+        ]
         if object_like_columns:
             text_column = object_like_columns[0]
 
@@ -2028,8 +2202,7 @@ def _build_sms_async_result(
 
     if not text_column:
         raise ValueError(
-            "Unable to detect SMS text/content column. Expected one of: "
-            + ", ".join(SMS_TEXT_COLUMN_CANDIDATES)
+            "Unable to detect SMS text/content column. Expected one of: " + ", ".join(SMS_TEXT_COLUMN_CANDIDATES)
         )
 
     rows_available = _count_csv_rows(file_path)
@@ -2064,7 +2237,9 @@ def _build_sms_async_result(
     if label_column and label_column not in selected_columns:
         selected_columns.append(label_column)
 
-    for batch_index, chunk in enumerate(pd.read_csv(file_path, usecols=selected_columns, chunksize=chunk_size), start=1):
+    for batch_index, chunk in enumerate(
+        pd.read_csv(file_path, usecols=selected_columns, chunksize=chunk_size), start=1
+    ):
         remaining_rows = rows_total - total_count
         if remaining_rows <= 0:
             break
@@ -2095,7 +2270,7 @@ def _build_sms_async_result(
 
         for idx, prediction in enumerate(predicted_binary):
             actual = actual_binary[idx]
-            is_correct = (actual is not None and prediction == actual)
+            is_correct = actual is not None and prediction == actual
             if is_correct:
                 correct_count += 1
 
@@ -2332,7 +2507,7 @@ async def upload_csv(request: Request) -> JSONResponse:
                 status_code=422,
                 content={
                     "error": "Invalid task_type",
-                    "allowed_task_types": sorted(list(ALLOWED_MODELS_BY_TASK.keys())),
+                    "allowed_task_types": sorted(ALLOWED_MODELS_BY_TASK.keys()),
                 },
             )
 
@@ -2345,7 +2520,7 @@ async def upload_csv(request: Request) -> JSONResponse:
                 content={
                     "error": "Invalid model_type for selected task_type",
                     "task_type": task_type,
-                    "allowed_model_types": sorted(list(allowed_models)),
+                    "allowed_model_types": sorted(allowed_models),
                 },
             )
 
@@ -2381,10 +2556,8 @@ async def upload_csv(request: Request) -> JSONResponse:
             upload_size_bytes = temp_file_path.stat().st_size
 
         if upload_size_bytes > MAX_UPLOAD_SIZE_BYTES:
-            try:
+            with contextlib.suppress(Exception):
                 temp_file_path.unlink(missing_ok=True)
-            except Exception:
-                pass
             return JSONResponse(
                 status_code=413,
                 content={
@@ -2473,7 +2646,7 @@ async def get_upload_job_status(job_id: str) -> JSONResponse:
             "created_at": job.get("created_at"),
             "updated_at": job.get("updated_at"),
             "completed_at": job.get("completed_at"),
-        }
+        },
     )
 
 

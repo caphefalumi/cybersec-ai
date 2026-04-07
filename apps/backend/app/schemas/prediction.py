@@ -1,7 +1,7 @@
-from datetime import datetime, timezone
-from typing import Optional, Literal
+from datetime import UTC, datetime
+from typing import Literal
 
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class PredictionRecord(BaseModel):
@@ -23,25 +23,15 @@ class PredictionRecord(BaseModel):
 
     id: str = Field(..., description="Unique identifier for the prediction record")
     timestamp: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc),
+        default_factory=lambda: datetime.now(UTC),
         description="UTC timestamp when prediction was created",
     )
-    input_type: Literal["csv", "url", "text"] = Field(
-        ..., description="Type of input data (csv, url, or text)"
-    )
+    input_type: Literal["csv", "url", "text"] = Field(..., description="Type of input data (csv, url, or text)")
     model_used: str = Field(..., description="Name of the AI model used for prediction")
-    result_summary: dict = Field(
-        ..., description="Summary of prediction results"
-    )
-    metadata: Optional[dict] = Field(
-        default=None, description="Additional metadata"
-    )
-    confidence_avg: Optional[float] = Field(
-        default=None, description="Average confidence score"
-    )
-    uncertain_count: Optional[int] = Field(
-        default=None, description="Number of predictions flagged as uncertain"
-    )
+    result_summary: dict = Field(..., description="Summary of prediction results")
+    metadata: dict | None = Field(default=None, description="Additional metadata")
+    confidence_avg: float | None = Field(default=None, description="Average confidence score")
+    uncertain_count: int | None = Field(default=None, description="Number of predictions flagged as uncertain")
 
 
 class PredictionHistoryStorage:
@@ -62,7 +52,7 @@ class PredictionHistoryStorage:
 
     def _read_records(self):
         try:
-            with open(self.storage_path, "r", encoding="utf-8") as f:
+            with open(self.storage_path, encoding="utf-8") as f:
                 return self._json.load(f) or []
         except Exception:
             return []
@@ -100,7 +90,7 @@ class PredictionHistoryStorage:
         return False
 
 
-_prediction_storage: Optional[PredictionHistoryStorage] = None
+_prediction_storage: PredictionHistoryStorage | None = None
 
 
 def get_prediction_storage() -> PredictionHistoryStorage:

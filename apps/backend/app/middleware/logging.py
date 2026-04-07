@@ -3,8 +3,10 @@ Request-logging HTTP middleware.
 
 Logs method, path, status code, and latency for every request.
 """
+
 import logging
 import time
+
 from fastapi import Request
 
 logger = logging.getLogger(__name__)

@@ -3,9 +3,11 @@ Client for the Cloudflare Worker history store.
 
 Handles saving prediction records to the external Worker API.
 """
+
 import logging
 import time
 import uuid
+
 import httpx
 
 from ..config import settings
@@ -17,8 +19,8 @@ async def save_prediction_to_worker(
     input_type: str,
     model_used: str,
     result_summary: dict,
-    metadata: dict = None,
-    auth_token: str = None,
+    metadata: dict | None = None,
+    auth_token: str | None = None,
 ) -> None:
     try:
         headers = {}

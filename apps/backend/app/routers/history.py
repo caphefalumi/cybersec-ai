@@ -3,17 +3,14 @@ Prediction history CRUD router.
 
 Proxies requests to the Cloudflare Worker history store.
 """
+
 import logging
-import time
-import uuid
-from typing import Optional
 
 import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from ..config import settings
-from ..dependencies import get_client_ip
 
 logger = logging.getLogger(__name__)
 
@@ -24,9 +21,9 @@ router = APIRouter(prefix="/api/predictions", tags=["history"])
 async def get_predictions(
     page: int = 1,
     limit: int = 20,
-    input_type: Optional[str] = None,
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
+    input_type: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
 ):
     limit = min(100, max(1, limit))
     params = {"page": page, "limit": limit}
@@ -39,9 +36,7 @@ async def get_predictions(
 
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.get(
-                f"{settings.WORKER_URL}/api/predictions", params=params
-            )
+            response = await client.get(f"{settings.WORKER_URL}/api/predictions", params=params)
             if response.status_code == 200:
                 return response.json()
             return []
@@ -54,9 +49,7 @@ async def get_predictions(
 async def get_prediction(pred_id: str):
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.get(
-                f"{settings.WORKER_URL}/api/predictions/{pred_id}"
-            )
+            response = await client.get(f"{settings.WORKER_URL}/api/predictions/{pred_id}")
             if response.status_code == 200:
                 return response.json()
             return JSONResponse(
@@ -73,9 +66,7 @@ async def create_prediction(request: Request):
     try:
         body = await request.json()
         async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.post(
-                f"{settings.WORKER_URL}/api/predictions", json=body
-            )
+            response = await client.post(f"{settings.WORKER_URL}/api/predictions", json=body)
             if response.status_code == 201:
                 return response.json()
             return JSONResponse(
@@ -91,9 +82,7 @@ async def create_prediction(request: Request):
 async def delete_prediction(pred_id: str):
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.delete(
-                f"{settings.WORKER_URL}/api/predictions/{pred_id}"
-            )
+            response = await client.delete(f"{settings.WORKER_URL}/api/predictions/{pred_id}")
             if response.status_code == 204:
                 return {"status": "deleted", "id": pred_id}
             if response.status_code == 404:
