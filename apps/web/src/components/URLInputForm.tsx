@@ -1,10 +1,6 @@
 import { useState, useEffect, type FormEvent, type ChangeEvent } from "react";
 import { predictURL } from "../services/api";
-import {
-  LinkIcon,
-  CheckCircleIcon,
-  ShieldCheckIcon,
-} from "@heroicons/react/24/outline";
+import { LinkIcon, CheckCircleIcon, ShieldCheckIcon } from "@heroicons/react/24/outline";
 import ErrorMessage from "./ErrorMessage";
 import type { PredictionResult } from "../types";
 
