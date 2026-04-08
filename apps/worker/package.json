@@ -18,6 +18,7 @@
     "test:coverage": "bun test --coverage"
   },
   "dependencies": {
+    "@hono/swagger-ui": "^0.6.1",
     "ai": "^6.0.146",
     "hono": "^4.0.0",
     "workers-ai-provider": "^3.1.10"

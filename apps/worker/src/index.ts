@@ -1,10 +1,12 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { swaggerUI } from "@hono/swagger-ui";
 import type { Env } from "./types";
 import authRoutes from "./routes/auth";
 import profileRoutes from "./routes/profile";
 import predictionRoutes from "./routes/predictions";
 import chatbotRoutes from "./routes/chatbot";
+import { openapiSpec } from "./openapi";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -36,5 +38,9 @@ app.route("/api/auth", authRoutes);
 app.route("/api/profile", profileRoutes);
 app.route("/api/predictions", predictionRoutes);
 app.route("/api/chatbot", chatbotRoutes);
+
+// Swagger UI
+app.get("/docs", swaggerUI({ url: "/openapi.json" }));
+app.get("/openapi.json", (c) => c.json(openapiSpec));
 
 export default app;
