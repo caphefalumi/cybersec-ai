@@ -115,5 +115,3 @@ jobs:
             echo "One or more deployments failed. Please check the logs for details." >> $GITHUB_STEP_SUMMARY
             exit 1
           fi
-
-

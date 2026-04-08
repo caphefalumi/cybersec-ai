@@ -1,4 +1,8 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "quote_style": "auto",
+  "indent_width": 2,
+  "indent_style": "space",
+  "line_width": 80,
   "ignorePatterns": []
 }

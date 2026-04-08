@@ -288,6 +288,3 @@ jobs:
             echo "" >> $GITHUB_STEP_SUMMARY
             echo "All CI checks passed successfully." >> $GITHUB_STEP_SUMMARY
           fi
-
-
-
