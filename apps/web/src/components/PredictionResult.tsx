@@ -207,9 +207,9 @@ function PredictionResult({ result, type }: PredictionResultProps) {
   const hasRiskCards = [urlSimilarityIndex, isHttpsValue, urlCharProb, charContinuationRate].some(
     (value) => value !== null,
   );
-    const isDistilBertModel =
-    typeof normalizedModelUsed === 'string'
-    && normalizedModelUsed.toLowerCase().includes('distilbert');
+  const isDistilBertModel =
+    typeof normalizedModelUsed === "string" &&
+    normalizedModelUsed.toLowerCase().includes("distilbert");
 
   return (
     <div className="bg-surface rounded-2xl p-6 md:p-8 shadow-card border border-sky-100">
@@ -375,8 +375,8 @@ function PredictionResult({ result, type }: PredictionResultProps) {
           );
         })()}
 
-      { /* Risk Indicators */ }
-      {type === 'url' && result.risk_indicators && isDistilBertModel && (
+      {/* Risk Indicators */}
+      {type === "url" && result.risk_indicators && isDistilBertModel && (
         <div className="mb-6">
           <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-2">
             Risk Indicators

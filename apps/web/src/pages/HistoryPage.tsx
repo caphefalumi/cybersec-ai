@@ -45,34 +45,34 @@ function toStringValue(value: unknown): string | null {
 }
 
 function chooseFullText(preferred: string | null, fallback: string | null): string | null {
-  if (preferred && !preferred.trim().endsWith('...')) {
-    return preferred
+  if (preferred && !preferred.trim().endsWith("...")) {
+    return preferred;
   }
-  return fallback ?? preferred
+  return fallback ?? preferred;
 }
 
 function deriveInputValue(
   item: HistoryRow,
   summary: Record<string, unknown>,
-  metadata: Record<string, unknown>
+  metadata: Record<string, unknown>,
 ): string {
-  const itemInput = toStringValue(item.input_value)
+  const itemInput = toStringValue(item.input_value);
 
-  if (item.input_type === 'url') {
-    const url = toStringValue(metadata.url) ?? toStringValue(summary.url) ?? itemInput
-    return url ?? 'URL not available'
+  if (item.input_type === "url") {
+    const url = toStringValue(metadata.url) ?? toStringValue(summary.url) ?? itemInput;
+    return url ?? "URL not available";
   }
 
-  if (item.input_type === 'text') {
-    const metadataText = toStringValue(metadata.text)
-    const summaryText = toStringValue(summary.text)
+  if (item.input_type === "text") {
+    const metadataText = toStringValue(metadata.text);
+    const summaryText = toStringValue(summary.text);
     const fallbackText =
-      metadataText
-      ?? itemInput
-      ?? toStringValue(summary.text_preview)
-      ?? toStringValue(metadata.text_preview)
-    const text = chooseFullText(summaryText, fallbackText) ?? fallbackText
-    return text ?? 'Text not available'
+      metadataText ??
+      itemInput ??
+      toStringValue(summary.text_preview) ??
+      toStringValue(metadata.text_preview);
+    const text = chooseFullText(summaryText, fallbackText) ?? fallbackText;
+    return text ?? "Text not available";
   }
 
   if (item.input_type === "csv") {
@@ -245,7 +245,7 @@ function HistoryPage() {
               const confidencePct =
                 confidenceRaw !== null ? `${(confidenceRaw * 100).toFixed(1)}%` : "N/A";
               const riskLevel = deriveRiskLevel(summary, confidenceRaw, prediction);
-              const inputValue = deriveInputValue(item, summary, metadata)
+              const inputValue = deriveInputValue(item, summary, metadata);
 
               // CSV-specific fields
               const csvFilename =
@@ -308,11 +308,13 @@ function HistoryPage() {
                         {isCsv ? (
                           <span className="flex items-start gap-1">
                             <span className="text-purple-500">📄</span>
-                            <span className="whitespace-pre-wrap wrap-break-word">{csvFilename}</span>
+                            <span className="whitespace-pre-wrap wrap-break-word">
+                              {csvFilename}
+                            </span>
                           </span>
                         ) : (
                           <span
-                            className={`block whitespace-pre-wrap ${item.input_type === 'url' ? 'break-all' : 'wrap-break-word'}`}
+                            className={`block whitespace-pre-wrap ${item.input_type === "url" ? "break-all" : "wrap-break-word"}`}
                             title={inputValue}
                           >
                             {inputValue}

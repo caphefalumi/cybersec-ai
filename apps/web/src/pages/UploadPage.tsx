@@ -281,14 +281,14 @@ function UploadPage() {
     return filteredPredictionFrame.slice(startIndex, startIndex + PREDICTION_FRAME_PAGE_SIZE);
   }, [filteredPredictionFrame, predictionPage]);
 
-  const normalizedTaskType = (result?.task_type || '').toLowerCase();
-  const isUrlTask = normalizedTaskType === 'phishing_url' || normalizedTaskType === 'url';
+  const normalizedTaskType = (result?.task_type || "").toLowerCase();
+  const isUrlTask = normalizedTaskType === "phishing_url" || normalizedTaskType === "url";
 
   const firstColumnLabel = useMemo(() => {
-    if (normalizedTaskType === 'phishing_email') return 'Email';
-    if (normalizedTaskType === 'phishing_sms') return 'SMS';
-    if (normalizedTaskType === 'credit_card') return 'Credit Card';
-    return 'URL';
+    if (normalizedTaskType === "phishing_email") return "Email";
+    if (normalizedTaskType === "phishing_sms") return "SMS";
+    if (normalizedTaskType === "credit_card") return "Credit Card";
+    return "URL";
   }, [normalizedTaskType]);
 
   const formatDisplayUrl = (url: string): string => {
@@ -584,14 +584,14 @@ function UploadPage() {
                             Incorrect
                           </button>
                           {isUrlTask && (
-                          <button
-                            type="button"
-                            onClick={() => setShowDomainOnly((value) => !value)}
-                            className={`px-3 py-1.5 text-sm rounded-lg border ${showDomainOnly ? 'bg-success text-white border-success' : 'bg-surface text-text border-sky-200 hover:border-success/50'}`}
-                            title="Toggle domain-only URL display"
-                          >
-                            {showDomainOnly ? 'Domain Name: On' : 'Domain Name: Off'}
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => setShowDomainOnly((value) => !value)}
+                              className={`px-3 py-1.5 text-sm rounded-lg border ${showDomainOnly ? "bg-success text-white border-success" : "bg-surface text-text border-sky-200 hover:border-success/50"}`}
+                              title="Toggle domain-only URL display"
+                            >
+                              {showDomainOnly ? "Domain Name: On" : "Domain Name: Off"}
+                            </button>
                           )}
                         </div>
                       </div>
@@ -600,7 +600,9 @@ function UploadPage() {
                         <table className="w-full text-sm border border-sky-100 rounded-xl overflow-hidden">
                           <thead className="bg-background">
                             <tr>
-                              <th className="px-4 py-3 text-left font-semibold text-text">{firstColumnLabel}</th>
+                              <th className="px-4 py-3 text-left font-semibold text-text">
+                                {firstColumnLabel}
+                              </th>
                               <th className="px-4 py-3 text-left font-semibold text-text">
                                 Predict
                               </th>

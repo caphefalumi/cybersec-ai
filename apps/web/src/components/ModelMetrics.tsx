@@ -18,20 +18,20 @@ interface ModelMetricsProps {
 function ModelMetrics({ metrics }: ModelMetricsProps) {
   if (!metrics) return null;
 
-  const hiddenMetricKeys = new Set(['model_name', 'version', 'training_date']);
-  const primaryMetricOrder = ['accuracy', 'precision', 'recall', 'f1_score'];
+  const hiddenMetricKeys = new Set(["model_name", "version", "training_date"]);
+  const primaryMetricOrder = ["accuracy", "precision", "recall", "f1_score"];
 
   const metricEntries = Object.entries(metrics).filter(([key, value]) => {
     if (hiddenMetricKeys.has(key)) return false;
-    return typeof value === 'number';
+    return typeof value === "number";
   }) as Array<[string, number]>;
 
-  const aucEntry = metricEntries.find(([key]) => key === 'auc_score') ?? null;
+  const aucEntry = metricEntries.find(([key]) => key === "auc_score") ?? null;
   const nonAucEntries = [
     ...primaryMetricOrder
       .map((key) => metricEntries.find(([entryKey]) => entryKey === key))
       .filter((entry): entry is [string, number] => Boolean(entry)),
-    ...metricEntries.filter(([key]) => key !== 'auc_score' && !primaryMetricOrder.includes(key)),
+    ...metricEntries.filter(([key]) => key !== "auc_score" && !primaryMetricOrder.includes(key)),
   ];
 
   const metricDefs: Record<string, string> = {
@@ -100,26 +100,28 @@ function ModelMetrics({ metrics }: ModelMetricsProps) {
             </div>
           );
         })}
-        </div>
-      
+      </div>
 
       {aucEntry && (
         <div className="mb-6 p-5 bg-background rounded-xl border border-sky-100">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
               <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-1">
-                {aucEntry[0].replace('_', ' ')}
+                {aucEntry[0].replace("_", " ")}
               </p>
               <p className={`text-3xl font-bold ${getMetricColor(aucEntry[1])}`}>
                 {(aucEntry[1] * 100).toFixed(1)}%
               </p>
               <p className="text-xs text-text-muted mt-2" title={metricDefs[aucEntry[0]]}>
-                {metricDefs[aucEntry[0]] || 'No description available'}
+                {metricDefs[aucEntry[0]] || "No description available"}
               </p>
             </div>
             <div className="flex-1">
               <div className="h-3 bg-sky-100 rounded-full overflow-hidden">
-                <div className={`h-full rounded-full ${getBarColor(aucEntry[1])}`} style={{ width: `${aucEntry[1] * 100}%` }} />
+                <div
+                  className={`h-full rounded-full ${getBarColor(aucEntry[1])}`}
+                  style={{ width: `${aucEntry[1] * 100}%` }}
+                />
               </div>
             </div>
           </div>
