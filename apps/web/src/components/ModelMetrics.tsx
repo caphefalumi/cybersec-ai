@@ -75,12 +75,15 @@ function ModelMetrics({ metrics }: ModelMetricsProps) {
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         {Object.entries(metrics).map(([key, value]) => {
-          if (['model_name', 'version', 'training_date'].includes(key)) return null;
-          if (typeof value !== 'number') return null;
+          if (["model_name", "version", "training_date"].includes(key)) return null;
+          if (typeof value !== "number") return null;
           return (
-            <div key={key} className="p-4 bg-background rounded-xl border border-sky-100 text-center">
-              <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-2 capitalize">
-                {key.replace('_', ' ')}
+            <div
+              key={key}
+              className="p-4 bg-background rounded-xl border border-sky-100 text-center"
+            >
+              <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-2">
+                {key.replace("_", " ")}
               </p>
               <p className={`text-2xl font-bold ${getMetricColor(value)}`}>
                 {(value * 100).toFixed(1)}%
@@ -95,9 +98,10 @@ function ModelMetrics({ metrics }: ModelMetricsProps) {
                 {metricDefs[key] || "No description available"}
               </p>
             </div>
-          ))}
+          );
+        })}
         </div>
-      )}
+      
 
       {aucEntry && (
         <div className="mb-6 p-5 bg-background rounded-xl border border-sky-100">
