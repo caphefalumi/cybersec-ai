@@ -183,6 +183,9 @@ function PredictionResult({ result, type }: PredictionResultProps) {
   const urlCharProb = typeof riskIndicatorsWithOptionalTop?.URLCharProb === 'number' ? riskIndicatorsWithOptionalTop.URLCharProb : null;
   const charContinuationRate = typeof riskIndicatorsWithOptionalTop?.CharContinuationRate === 'number' ? riskIndicatorsWithOptionalTop.CharContinuationRate : null;
   const hasRiskCards = [urlSimilarityIndex, isHttpsValue, urlCharProb, charContinuationRate].some((value) => value !== null);
+  const isDistilBertModel =
+    typeof normalizedModelUsed === 'string'
+    && normalizedModelUsed.toLowerCase().includes('distilbert');
 
   return (
     <div className="bg-surface rounded-2xl p-6 md:p-8 shadow-card border border-sky-100">
@@ -304,7 +307,7 @@ function PredictionResult({ result, type }: PredictionResultProps) {
       })()}
 
       { /* Risk Indicators */ }
-      {type === 'url' && result.risk_indicators && (
+      {type === 'url' && result.risk_indicators && isDistilBertModel && (
         <div className="mb-6">
           <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-2">Risk Indicators</p>
           <div className="p-4 bg-linear-to-br from-cyan-50 to-blue-50 rounded-xl border border-cyan-100">

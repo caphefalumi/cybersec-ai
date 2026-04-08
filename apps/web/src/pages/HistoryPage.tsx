@@ -6,6 +6,7 @@ import LoadingSpinner from '../components/LoadingSpinner'
 type HistoryRow = {
   id: string
   input_type: 'url' | 'text' | 'csv' | string
+  input_value?: string
   model_used?: string
   timestamp?: string
   created_at?: string
@@ -44,19 +45,39 @@ function toStringValue(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null
 }
 
-function deriveInputValue(item: HistoryRow, summary: Record<string, unknown>): string {
+function chooseFullText(preferred: string | null, fallback: string | null): string | null {
+  if (preferred && !preferred.trim().endsWith('...')) {
+    return preferred
+  }
+  return fallback ?? preferred
+}
+
+function deriveInputValue(
+  item: HistoryRow,
+  summary: Record<string, unknown>,
+  metadata: Record<string, unknown>
+): string {
+  const itemInput = toStringValue(item.input_value)
+
   if (item.input_type === 'url') {
-    const url = toStringValue(summary.url)
+    const url = toStringValue(metadata.url) ?? toStringValue(summary.url) ?? itemInput
     return url ?? 'URL not available'
   }
 
   if (item.input_type === 'text') {
-    const text = toStringValue(summary.text) ?? toStringValue(summary.text_preview)
+    const metadataText = toStringValue(metadata.text)
+    const summaryText = toStringValue(summary.text)
+    const fallbackText =
+      metadataText
+      ?? itemInput
+      ?? toStringValue(summary.text_preview)
+      ?? toStringValue(metadata.text_preview)
+    const text = chooseFullText(summaryText, fallbackText) ?? fallbackText
     return text ?? 'Text not available'
   }
 
   if (item.input_type === 'csv') {
-    const filename = toStringValue(summary.filename) ?? toStringValue((item.metadata as Record<string, unknown>)?.filename)
+    const filename = toStringValue(summary.filename) ?? toStringValue(metadata.filename)
     return filename ?? 'CSV file'
   }
 
@@ -202,7 +223,7 @@ function HistoryPage() {
               const confidenceRaw = toNumber(summary.confidence)
               const confidencePct = confidenceRaw !== null ? `${(confidenceRaw * 100).toFixed(1)}%` : 'N/A'
               const riskLevel = deriveRiskLevel(summary, confidenceRaw, prediction)
-              const inputValue = deriveInputValue(item, summary)
+              const inputValue = deriveInputValue(item, summary, metadata)
 
               // CSV-specific fields
               const csvFilename = toStringValue(summary.filename) ?? toStringValue(metadata.filename) ?? 'CSV file'
@@ -230,7 +251,7 @@ function HistoryPage() {
 
               return (
                 <div key={item.id} className="border border-sky-100 rounded-xl p-4">
-                  <div className="flex items-start justify-between gap-4">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0 flex-1">
                       {/* Header: type badge + model */}
                       <div className="flex items-center gap-2 mb-1 flex-wrap">
@@ -257,12 +278,17 @@ function HistoryPage() {
                       {/* Input value / filename */}
                       <p className="text-sm text-text break-all font-medium">
                         {isCsv ? (
-                          <span className="flex items-center gap-1">
+                          <span className="flex items-start gap-1">
                             <span className="text-purple-500">📄</span>
-                            {csvFilename}
+                            <span className="whitespace-pre-wrap wrap-break-word">{csvFilename}</span>
                           </span>
                         ) : (
-                          <span className="truncate block max-w-full" title={inputValue}>{inputValue}</span>
+                          <span
+                            className={`block whitespace-pre-wrap ${item.input_type === 'url' ? 'break-all' : 'wrap-break-word'}`}
+                            title={inputValue}
+                          >
+                            {inputValue}
+                          </span>
                         )}
                       </p>
                     </div>
@@ -270,7 +296,7 @@ function HistoryPage() {
                     <button
                       type="button"
                       onClick={() => handleDelete(item.id)}
-                      className="text-xs px-3 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 shrink-0"
+                      className="self-start text-xs px-3 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 shrink-0"
                     >
                       Delete
                     </button>

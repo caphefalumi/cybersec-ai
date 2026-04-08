@@ -194,6 +194,7 @@ export const predictText = async (text: string): Promise<PredictionResult> => {
         risk_level: result.risk_level
       },
       metadata: {
+        text,
         text_preview: text.substring(0, 80),
         prob_fraud: result.prob_fraud,
         prob_legitimate: result.prob_legitimate,
