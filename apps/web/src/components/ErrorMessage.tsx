@@ -1,6 +1,6 @@
-import { ExclamationCircleIcon, ArrowPathIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ExclamationCircleIcon, ArrowPathIcon, XMarkIcon } from "@heroicons/react/24/outline";
 
-interface ErrorMessageProps { 
+interface ErrorMessageProps {
   message?: string;
   description?: string;
   retryable?: boolean;
@@ -9,26 +9,27 @@ interface ErrorMessageProps {
   className?: string;
 }
 
-export default function ErrorMessage({ 
-  message = 'An error occurred. Please try again.',
+export default function ErrorMessage({
+  message = "An error occurred. Please try again.",
   description,
   retryable = false,
   onRetry,
   onDismiss,
-  className = ''
+  className = "",
 }: ErrorMessageProps) {
   return (
-    <div 
+    <div
       className={`p-4 bg-danger/5 border border-danger/20 rounded-xl flex items-start gap-3 ${className}`}
       role="alert"
       aria-live="polite"
     >
-      <ExclamationCircleIcon className="w-5 h-5 text-danger flex-shrink-0 mt-0.5" aria-hidden="true" />
+      <ExclamationCircleIcon
+        className="w-5 h-5 text-danger flex-shrink-0 mt-0.5"
+        aria-hidden="true"
+      />
       <div className="flex-1 min-w-0">
         <p className="text-sm text-danger font-medium">{message}</p>
-        {description && (
-          <p className="text-sm text-text-muted mt-1">{description}</p>
-        )}
+        {description && <p className="text-sm text-text-muted mt-1">{description}</p>}
         {retryable && onRetry && (
           <button
             onClick={onRetry}

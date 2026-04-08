@@ -1,13 +1,20 @@
 {
   "name": "cybersec",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "lint": "eslint .",
-    "preview": "vite preview"
+    "lint": "oxlint",
+    "format": "oxfmt --write src/",
+    "format:check": "oxfmt --check src/",
+    "preview": "vite preview",
+    "test": "bun test tests/services/ tests/types/",
+    "test:watch": "bun test --watch",
+    "test:coverage": "bun test --coverage",
+    "playwright": "playwright",
+    "playwright:install": "playwright install"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",
@@ -26,7 +33,6 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.4",
     "@playwright/test": "^1.59.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
@@ -34,16 +40,10 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
-    "@vitest/ui": "^4.1.2",
     "autoprefixer": "^10.4.27",
-    "eslint": "^9.39.4",
-    "eslint-plugin-react-hooks": "^7.0.1",
-    "eslint-plugin-react-refresh": "^0.5.2",
     "fast-check": "^4.6.0",
-    "globals": "^17.4.0",
     "postcss": "^8.5.8",
     "tailwindcss": "^4.2.2",
-    "vite": "^8.0.1",
-    "vitest": "^4.1.2"
+    "vite": "^8.0.1"
   }
 }

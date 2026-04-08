@@ -1,19 +1,19 @@
-import { Hono } from 'hono';
-import { createWorkersAI } from 'workers-ai-provider';
-import { generateText, streamText } from 'ai';
-import { CYBERSECURITY_SYSTEM_PROMPT, AI_MODEL } from '../config';
-import { detectAnalysisIntent } from '../services/chatbot';
-import type { Env, ChatResponse } from '../types';
+import { Hono } from "hono";
+import { createWorkersAI } from "workers-ai-provider";
+import { generateText, streamText } from "ai";
+import { CYBERSECURITY_SYSTEM_PROMPT, AI_MODEL } from "../config";
+import { detectAnalysisIntent } from "../services/chatbot";
+import type { Env, ChatResponse } from "../types";
 
 const chatbot = new Hono<{ Bindings: Env }>();
 
-chatbot.post('/stream', async (c) => {
+chatbot.post("/stream", async (c) => {
   try {
     const body = await c.req.json();
-    const userMessage = body.message || '';
+    const userMessage = body.message || "";
 
     if (!userMessage.trim()) {
-      return c.json({ error: 'Empty message' }, 400);
+      return c.json({ error: "Empty message" }, 400);
     }
 
     const workersai = createWorkersAI({ binding: c.env.AI });
@@ -32,14 +32,14 @@ chatbot.post('/stream', async (c) => {
     const result = await streamText({
       model: workersai(AI_MODEL) as ReturnType<typeof workersai>,
       system: systemPrompt,
-      messages: [{ role: 'user', content: userMessage }],
+      messages: [{ role: "user", content: userMessage }],
     });
 
     const stream = result.toTextStreamResponse();
     const reader = stream.body?.getReader();
 
     if (!reader) {
-      return c.json({ error: 'Failed to create stream' }, 500);
+      return c.json({ error: "Failed to create stream" }, 500);
     }
 
     const encoder = new TextEncoder();
@@ -48,7 +48,7 @@ chatbot.post('/stream', async (c) => {
     const readableStream = new ReadableStream({
       async start(controller) {
         try {
-          let fullResponse = '';
+          let fullResponse = "";
           while (true) {
             const { done, value } = await reader.read();
             if (done) {
@@ -98,27 +98,24 @@ chatbot.post('/stream', async (c) => {
 
     return new Response(readableStream, {
       headers: {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-        'Connection': 'keep-alive',
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
       },
     });
   } catch (error: unknown) {
-    console.error('Chatbot stream error:', error);
-    return c.json(
-      { error: error instanceof Error ? error.message : 'Unknown error' },
-      500,
-    );
+    console.error("Chatbot stream error:", error);
+    return c.json({ error: error instanceof Error ? error.message : "Unknown error" }, 500);
   }
 });
 
-chatbot.post('/', async (c) => {
+chatbot.post("/", async (c) => {
   try {
     const body = await c.req.json();
-    const userMessage = body.message || '';
+    const userMessage = body.message || "";
 
     if (!userMessage.trim()) {
-      return c.json({ error: 'Empty message' }, 400);
+      return c.json({ error: "Empty message" }, 400);
     }
 
     const workersai = createWorkersAI({ binding: c.env.AI });
@@ -137,11 +134,11 @@ chatbot.post('/', async (c) => {
     const result = await generateText({
       model: workersai(AI_MODEL) as ReturnType<typeof workersai>,
       system: systemPrompt,
-      messages: [{ role: 'user', content: userMessage }],
+      messages: [{ role: "user", content: userMessage }],
     });
 
     let responseText = result.text;
-    let toolResults: ChatResponse['tool_results'] = [];
+    let toolResults: ChatResponse["tool_results"] = [];
 
     try {
       const parsed = JSON.parse(responseText);
@@ -153,11 +150,8 @@ chatbot.post('/', async (c) => {
 
     return c.json({ response: responseText, tool_results: toolResults, sources: [] });
   } catch (error: unknown) {
-    console.error('Chatbot error:', error);
-    return c.json(
-      { error: error instanceof Error ? error.message : 'Unknown error' },
-      500,
-    );
+    console.error("Chatbot error:", error);
+    return c.json({ error: error instanceof Error ? error.message : "Unknown error" }, 500);
   }
 });
 

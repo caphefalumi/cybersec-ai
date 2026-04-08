@@ -1,4 +1,4 @@
-import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
+import { ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 
 interface Metrics {
   accuracy?: number;
@@ -11,7 +11,9 @@ interface Metrics {
   [key: string]: string | number | undefined;
 }
 
-interface ModelMetricsProps { metrics: Metrics; }
+interface ModelMetricsProps {
+  metrics: Metrics;
+}
 
 function ModelMetrics({ metrics }: ModelMetricsProps) {
   if (!metrics) return null;
@@ -33,23 +35,23 @@ function ModelMetrics({ metrics }: ModelMetricsProps) {
   ];
 
   const metricDefs: Record<string, string> = {
-    accuracy: 'Percentage of correct predictions',
-    precision: 'Positive predictions that are correct',
-    recall: 'Actual positives correctly identified',
-    f1_score: 'Harmonic mean of precision and recall',
-    auc_score: 'Ability of the model to distinguish between classes',
+    accuracy: "Percentage of correct predictions",
+    precision: "Positive predictions that are correct",
+    recall: "Actual positives correctly identified",
+    f1_score: "Harmonic mean of precision and recall",
+    auc_score: "Ability of the model to distinguish between classes",
   };
 
   const getMetricColor = (value: number): string => {
-    if (value >= 0.9) return 'text-success';
-    if (value >= 0.8) return 'text-warning';
-    return 'text-danger';
+    if (value >= 0.9) return "text-success";
+    if (value >= 0.8) return "text-warning";
+    return "text-danger";
   };
 
   const getBarColor = (value: number): string => {
-    if (value >= 0.9) return 'bg-success';
-    if (value >= 0.8) return 'bg-warning';
-    return 'bg-danger';
+    if (value >= 0.9) return "bg-success";
+    if (value >= 0.8) return "bg-warning";
+    return "bg-danger";
   };
 
   return (
@@ -57,30 +59,40 @@ function ModelMetrics({ metrics }: ModelMetricsProps) {
       <h2 className="text-xl font-bold text-text mb-4">Model Performance Metrics</h2>
 
       {metrics.f1_score !== undefined && metrics.f1_score < 0.8 && (
-        <div className="mb-4 p-4 bg-warning/5 border border-warning/20 rounded-xl flex items-start gap-3" role="alert">
+        <div
+          className="mb-4 p-4 bg-warning/5 border border-warning/20 rounded-xl flex items-start gap-3"
+          role="alert"
+        >
           <ExclamationTriangleIcon className="w-5 h-5 text-warning shrink-0 mt-0.5" />
           <div>
             <p className="font-semibold text-warning text-sm">Low F1-Score</p>
-            <p className="text-sm text-text-muted mt-0.5">Model F1-Score is below 0.8. Results may be less reliable.</p>
+            <p className="text-sm text-text-muted mt-0.5">
+              Model F1-Score is below 0.8. Results may be less reliable.
+            </p>
           </div>
         </div>
       )}
 
-      {nonAucEntries.length > 0 && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-          {nonAucEntries.map(([key, value]) => (
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        {Object.entries(metrics).map(([key, value]) => {
+          if (['model_name', 'version', 'training_date'].includes(key)) return null;
+          if (typeof value !== 'number') return null;
+          return (
             <div key={key} className="p-4 bg-background rounded-xl border border-sky-100 text-center">
-              <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-2">
+              <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-2 capitalize">
                 {key.replace('_', ' ')}
               </p>
               <p className={`text-2xl font-bold ${getMetricColor(value)}`}>
                 {(value * 100).toFixed(1)}%
               </p>
               <div className="mt-2 h-1.5 bg-sky-100 rounded-full overflow-hidden">
-                <div className={`h-full rounded-full ${getBarColor(value)}`} style={{ width: `${value * 100}%` }} />
+                <div
+                  className={`h-full rounded-full ${getBarColor(value)}`}
+                  style={{ width: `${value * 100}%` }}
+                />
               </div>
               <p className="text-xs text-text-muted mt-2" title={metricDefs[key]}>
-                {metricDefs[key] || 'No description available'}
+                {metricDefs[key] || "No description available"}
               </p>
             </div>
           ))}
@@ -114,9 +126,21 @@ function ModelMetrics({ metrics }: ModelMetricsProps) {
         <div className="border-t border-sky-100 pt-4">
           <h3 className="text-sm font-semibold text-text mb-3">Model Information</h3>
           <div className="text-sm text-text-muted space-y-1">
-            {metrics.model_name && <p><span className="font-medium text-text">Name:</span> {metrics.model_name}</p>}
-            {metrics.version && <p><span className="font-medium text-text">Version:</span> {metrics.version}</p>}
-            {metrics.training_date && <p><span className="font-medium text-text">Training:</span> {metrics.training_date}</p>}
+            {metrics.model_name && (
+              <p>
+                <span className="font-medium text-text">Name:</span> {metrics.model_name}
+              </p>
+            )}
+            {metrics.version && (
+              <p>
+                <span className="font-medium text-text">Version:</span> {metrics.version}
+              </p>
+            )}
+            {metrics.training_date && (
+              <p>
+                <span className="font-medium text-text">Training:</span> {metrics.training_date}
+              </p>
+            )}
           </div>
         </div>
       )}

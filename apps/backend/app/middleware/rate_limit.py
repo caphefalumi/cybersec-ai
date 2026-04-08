@@ -3,6 +3,7 @@ Rate-limiting HTTP middleware.
 
 Checks IP-based rate limits for every non-health request.
 """
+
 from fastapi import Request
 
 from ..dependencies import check_rate_limit, is_health_path

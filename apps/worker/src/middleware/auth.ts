@@ -1,6 +1,6 @@
-import { verify, sign } from 'hono/jwt';
-import { JWT_SECRET, JWT_EXPIRY_SECONDS } from '../config';
-import type { JwtPayload, UserRow } from '../types';
+import { verify, sign } from "hono/jwt";
+import { JWT_SECRET, JWT_EXPIRY_SECONDS } from "../config";
+import type { JwtPayload, UserRow } from "../types";
 
 /**
  * Verify a Bearer JWT token and return the user ID.
@@ -9,13 +9,13 @@ import type { JwtPayload, UserRow } from '../types';
 export async function verifyAuth(
   authHeader: string,
 ): Promise<{ userId: string; payload: JwtPayload } | null> {
-  if (!authHeader.startsWith('Bearer ')) {
+  if (!authHeader.startsWith("Bearer ")) {
     return null;
   }
   const token = authHeader.substring(7);
   try {
-    const payload = (await verify(token, JWT_SECRET, 'HS256')) as unknown as JwtPayload;
-    const userId = (payload.sub || payload.user_id || 'anonymous') as string;
+    const payload = (await verify(token, JWT_SECRET, "HS256")) as unknown as JwtPayload;
+    const userId = (payload.sub || payload.user_id || "anonymous") as string;
     return { userId, payload };
   } catch {
     return null;
@@ -42,21 +42,15 @@ export async function generateToken(
       exp,
     },
     JWT_SECRET,
-    'HS256',
+    "HS256",
   );
 }
 
 /**
  * Get user from DB by ID.
  */
-export async function getUserById(
-  db: D1Database,
-  userId: string,
-): Promise<UserRow | null> {
-  const user = await db
-    .prepare('SELECT * FROM users WHERE id = ?')
-    .bind(userId)
-    .first<UserRow>();
+export async function getUserById(db: D1Database, userId: string): Promise<UserRow | null> {
+  const user = await db.prepare("SELECT * FROM users WHERE id = ?").bind(userId).first<UserRow>();
   return user ?? null;
 }
 
@@ -71,9 +65,7 @@ export async function createUser(
   avatarUrl: string,
 ): Promise<void> {
   await db
-    .prepare(
-      'INSERT INTO users (id, email, name, avatar_url) VALUES (?, ?, ?, ?)',
-    )
+    .prepare("INSERT INTO users (id, email, name, avatar_url) VALUES (?, ?, ?, ?)")
     .bind(userId, email, name, avatarUrl)
     .run();
 }

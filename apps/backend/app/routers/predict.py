@@ -1,15 +1,16 @@
 """
 Prediction router — URL and text analysis endpoints.
 """
+
 import logging
 import time
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from ..services.validation import URLInput, TextInput
+from ..services.history_client import extract_auth_token, save_prediction_to_worker
 from ..services.prediction import get_prediction_service
-from ..services.history_client import save_prediction_to_worker, extract_auth_token
+from ..services.validation import TextInput, URLInput
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +25,9 @@ def _build_url_response(input_data: URLInput, results: dict, elapsed_time: float
     phishing_prob = results.get("phishing_probability", confidence if prediction == 1 else 1 - confidence)
     prob_legitimate = results.get("prob_legitimate", 1 - phishing_prob if phishing_prob is not None else None)
     features = results.get("features", results.get("original_data", {}).get("features", {}))
-    top_similar_urls = results.get("top_similar_urls", features.get("top_similar_urls", []) if isinstance(features, dict) else [])
+    top_similar_urls = results.get(
+        "top_similar_urls", features.get("top_similar_urls", []) if isinstance(features, dict) else []
+    )
     model_used = results.get("model_used", input_data.model_type)
 
     risk_level = "low"

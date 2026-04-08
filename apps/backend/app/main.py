@@ -4,14 +4,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
-from .middleware import rate_limit_middleware, log_requests_middleware
+from .middleware import log_requests_middleware, rate_limit_middleware
 from .routers import (
+    chatbot_router,
+    get_upload_job_result,
+    get_upload_job_status,
+    history_router,
     predict_router,
     upload_csv,
-    get_upload_job_status,
-    get_upload_job_result,
-    history_router,
-    chatbot_router,
 )
 
 logging.basicConfig(level=logging.INFO)

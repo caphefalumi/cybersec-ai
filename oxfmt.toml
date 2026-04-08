@@ -1,0 +1,8 @@
+# oxfmt configuration
+# https://github.com/oxc-project/oxc/tree/main/crates/oxfmt
+
+[default]
+quote_style = "auto"
+indent_width = 2
+indent_style = "space"
+line_width = 80

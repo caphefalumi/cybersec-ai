@@ -1,4 +1,5 @@
 import logging
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
@@ -13,6 +14,7 @@ def get_llm():
     global llm_generator
     if llm_generator is None:
         from .services.llm import LocalLLMGenerator
+
         llm_generator = LocalLLMGenerator()
     return llm_generator
 
@@ -33,4 +35,4 @@ async def chatbot(request: ChatRequest):
         return ChatResponse(response=response)
     except Exception as e:
         logger.error("Local chatbot error: %s", e)
-        raise HTTPException(status_code=500, detail=f"Chatbot error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Chatbot error: {e!s}")

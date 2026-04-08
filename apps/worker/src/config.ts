@@ -5,12 +5,7 @@
 
 // ── File upload ───────────────────────────────────────────────────────────────
 
-export const ALLOWED_AVATAR_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-] as const;
+export const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
 
 export const MAX_AVATAR_SIZE = 2 * 1024 * 1024; // 2 MB
 
@@ -22,7 +17,7 @@ export const MAX_PAGE_SIZE = 100;
 
 // ── Auth ─────────────────────────────────────────────────────────────────────
 
-export const JWT_SECRET = 'cybersec-super-secret-key-2026';
+export const JWT_SECRET = "cybersec-super-secret-key-2026";
 export const JWT_EXPIRY_SECONDS = 2 * 24 * 60 * 60; // 2 days
 
 // ── AI Chatbot ───────────────────────────────────────────────────────────────
@@ -69,6 +64,6 @@ Analysis criteria:
 - Text: Look for urgency tactics, requests for credentials, suspicious links, poor grammar, generic greetings, too-good-to-be-true offers
 - Risk levels: low (0-0.4), medium (0.4-0.7), high (0.7-1.0)
 
-Keep responses concise and practical.`;
+Keep responses concise and practical. Do not use any icons or emojis in your responses.`;
 
-export const AI_MODEL = '@cf/nvidia/nemotron-3-120b-a12b';
+export const AI_MODEL = "@cf/nvidia/nemotron-3-120b-a12b";

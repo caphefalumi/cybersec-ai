@@ -1,0 +1,35 @@
+{
+  "name": "cybersec-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/web",
+    "apps/worker"
+  ],
+  "type": "module",
+  "scripts": {
+    "dev": "npm run dev --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "lint:ox": "bunx oxlint",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "test": "npm run test --workspaces --if-present",
+    "test:web": "cd apps/web && bun test",
+    "test:worker": "cd apps/worker && bun test",
+    "test:backend": "cd apps/backend && python -m pytest",
+    "test:all": "npm run test:web && npm run test:worker && npm run test:backend",
+    "deploy": "npm run deploy --workspaces --if-present",
+    "deploy:worker": "cd apps/worker && npm run deploy",
+    "deploy:web": "cd apps/web && vercel --prod",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "oxfmt": "^0.44.0",
+    "oxlint": "^0.15.0"
+  },
+  "engines": {
+    "bun": ">=1.0.0",
+    "node": ">=24.0.0"
+  }
+}

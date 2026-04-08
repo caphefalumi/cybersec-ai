@@ -365,7 +365,7 @@ def test_csv_upload_phishing_sms_rejects_unsupported_model_type() -> None:
     }
     data = {
         "task_type": "phishing_sms",
-        "model_type": "tinybert",
+        "model_type": "invalid_model_xyz",
         "rows_to_predict": "all",
     }
 
@@ -375,4 +375,4 @@ def test_csv_upload_phishing_sms_rejects_unsupported_model_type() -> None:
     payload = upload_response.json()
     assert payload["error"] == "Invalid model_type for selected task_type"
     assert payload["task_type"] == "phishing_sms"
-    assert payload["allowed_model_types"] == ["distilbert"]
+    assert set(payload["allowed_model_types"]) == {"distilbert", "electra_small_discriminator", "tinybert"}

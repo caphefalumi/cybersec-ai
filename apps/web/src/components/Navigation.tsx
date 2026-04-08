@@ -1,16 +1,12 @@
-import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { useAuth0 } from '@auth0/auth0-react';
-import { 
-  Bars3Icon, 
-  XMarkIcon,
-  ShieldCheckIcon 
-} from '@heroicons/react/24/outline';
+import { useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { useAuth0 } from "@auth0/auth0-react";
+import { Bars3Icon, XMarkIcon, ShieldCheckIcon } from "@heroicons/react/24/outline";
 
 const navItems = [
-  { path: '/#features', label: 'Features' },
-  { path: '/#how-it-works', label: 'How it Works' },
-  { path: '/#stats', label: 'Stats' },
+  { path: "/#features", label: "Features" },
+  { path: "/#how-it-works", label: "How it Works" },
+  { path: "/#stats", label: "Stats" },
 ];
 
 function Navigation() {
@@ -34,9 +30,7 @@ function Navigation() {
               <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center group-hover:bg-primary/20 transition-colors duration-200">
                 <ShieldCheckIcon className="w-6 h-6 text-primary" />
               </div>
-              <span className="text-xl font-bold text-text">
-                CyberSec AI
-              </span>
+              <span className="text-xl font-bold text-text">CyberSec AI</span>
             </Link>
           </div>
 
@@ -47,8 +41,8 @@ function Navigation() {
                 to={item.path}
                 className={`relative px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 cursor-pointer ${
                   isActive(item.path)
-                    ? 'text-primary bg-primary/10'
-                    : 'text-text-muted hover:text-primary hover:bg-primary/5'
+                    ? "text-primary bg-primary/10"
+                    : "text-text-muted hover:text-primary hover:bg-primary/5"
                 }`}
               >
                 {item.label}
@@ -71,7 +65,7 @@ function Navigation() {
                     className="flex items-center gap-2 p-1 rounded-full hover:bg-primary/10 transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                   >
                     <div className="w-9 h-9 rounded-full bg-primary text-white font-semibold text-sm flex items-center justify-center">
-                      {user?.name?.[0]?.toUpperCase() || 'U'}
+                      {user?.name?.[0]?.toUpperCase() || "U"}
                     </div>
                   </button>
                   {isProfileOpen && (
@@ -140,8 +134,8 @@ function Navigation() {
                 onClick={() => setIsMobileMenuOpen(false)}
                 className={`block px-4 py-3 rounded-lg text-base font-medium transition-colors duration-200 cursor-pointer ${
                   isActive(item.path)
-                    ? 'text-primary bg-primary/10'
-                    : 'text-text-muted hover:text-primary hover:bg-primary/5'
+                    ? "text-primary bg-primary/10"
+                    : "text-text-muted hover:text-primary hover:bg-primary/5"
                 }`}
               >
                 {item.label}
@@ -158,7 +152,10 @@ function Navigation() {
                     Dashboard
                   </Link>
                   <button
-                    onClick={() => { handleSignOut(); setIsMobileMenuOpen(false); }}
+                    onClick={() => {
+                      handleSignOut();
+                      setIsMobileMenuOpen(false);
+                    }}
                     className="block w-full px-4 py-3 text-text font-medium rounded-xl text-center hover:bg-primary/5 transition-colors duration-200 cursor-pointer"
                   >
                     Sign Out

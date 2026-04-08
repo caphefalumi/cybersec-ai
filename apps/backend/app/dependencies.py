@@ -5,6 +5,7 @@ Best practice: collect reusable dependencies here so routers stay thin
 and testable.  Each dependency is a function decorated with @staticmethod
 or placed at module level so it can be overridden in tests.
 """
+
 from __future__ import annotations
 
 import logging
@@ -12,22 +13,19 @@ import time
 from collections import defaultdict
 from typing import TYPE_CHECKING
 
-from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from .config import settings
 
 if TYPE_CHECKING:
-    pass
+    from fastapi import Request
 
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Rate-limiting state
 # ---------------------------------------------------------------------------
-_rate_limit_storage: dict[str, tuple[int, float]] = defaultdict(
-    lambda: (0, time.time())
-)
+_rate_limit_storage: dict[str, tuple[int, float]] = defaultdict(lambda: (0, time.time()))
 
 
 def get_client_ip(request: Request) -> str:

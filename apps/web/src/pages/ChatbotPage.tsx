@@ -1,6 +1,6 @@
-import { useState, useRef, useEffect, useCallback } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { useState, useRef, useEffect, useCallback } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import {
   SparklesIcon,
   PaperAirplaneIcon,
@@ -8,200 +8,203 @@ import {
   ClipboardDocumentIcon,
   CheckIcon,
   ArrowPathIcon,
-  ShieldCheckIcon
-} from '@heroicons/react/24/outline'
-import { streamChatMessage } from '../services/api'
+  ShieldCheckIcon,
+} from "@heroicons/react/24/outline";
+import { streamChatMessage } from "../services/api";
 
 interface Message {
-  id: string
-  role: 'user' | 'assistant'
-  content: string
-  timestamp: Date
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  timestamp: Date;
 }
 
-const MAX_CHARS = 2000
+const MAX_CHARS = 2000;
 
 const examplePrompts = [
-  'How do I identify a phishing email?',
-  'Analyze this URL for security threats',
-  'What are the latest cybersecurity threats?',
-  'Explain multi-factor authentication',
-  'How to secure my home network?',
-  'What is zero-trust security model?'
-]
+  "How do I identify a phishing email?",
+  "Analyze this URL for security threats",
+  "What are the latest cybersecurity threats?",
+  "Explain multi-factor authentication",
+  "How to secure my home network?",
+  "What is zero-trust security model?",
+];
 
-const generateId = () => Math.random().toString(36).substring(2, 15)
+const generateId = () => Math.random().toString(36).substring(2, 15);
 
 function ChatbotPage() {
-  const [messages, setMessages] = useState<Message[]>([])
-  const [inputValue, setInputValue] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
-  const [streamingContent, setStreamingContent] = useState('')
-  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null)
-  const [hoveredMessageId, setHoveredMessageId] = useState<string | null>(null)
-  const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
-  const [editValue, setEditValue] = useState('')
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [inputValue, setInputValue] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [streamingContent, setStreamingContent] = useState("");
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const [hoveredMessageId, setHoveredMessageId] = useState<string | null>(null);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState("");
 
-  const chatContainerRef = useRef<HTMLDivElement>(null)
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const chatContainerRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const hasMessages = messages.length > 0
+  const hasMessages = messages.length > 0;
 
   useEffect(() => {
     if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto'
-      textareaRef.current.style.height = Math.min(textareaRef.current.scrollHeight, 200) + 'px'
+      textareaRef.current.style.height = "auto";
+      textareaRef.current.style.height = Math.min(textareaRef.current.scrollHeight, 200) + "px";
     }
-  }, [inputValue])
+  }, [inputValue]);
 
   useEffect(() => {
-    const container = chatContainerRef.current
-    if (!container) return
+    const container = chatContainerRef.current;
+    if (!container) return;
 
     container.scrollTo({
       top: container.scrollHeight,
-      behavior: 'smooth'
-    })
-  }, [messages, streamingContent])
+      behavior: "smooth",
+    });
+  }, [messages, streamingContent]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault()
-        textareaRef.current?.focus()
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        textareaRef.current?.focus();
       }
-      if (e.key === 'Escape') {
+      if (e.key === "Escape") {
         if (editingMessageId) {
-          setEditingMessageId(null)
-          setEditValue('')
+          setEditingMessageId(null);
+          setEditValue("");
         } else {
-          setInputValue('')
+          setInputValue("");
         }
       }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [editingMessageId])
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [editingMessageId]);
 
   const handlePaste = useCallback((e: React.ClipboardEvent) => {
-    const pastedText = e.clipboardData.getData('text')
+    const pastedText = e.clipboardData.getData("text");
     if (/^https?:\/\//.test(pastedText)) {
-      setInputValue(`Analyze this URL: ${pastedText}`)
-      e.preventDefault()
+      setInputValue(`Analyze this URL: ${pastedText}`);
+      e.preventDefault();
     }
-  }, [])
+  }, []);
 
   const handleSend = useCallback(async () => {
-    if (!inputValue.trim() || isLoading) return
+    if (!inputValue.trim() || isLoading) return;
 
     const userMessage: Message = {
       id: generateId(),
-      role: 'user',
+      role: "user",
       content: inputValue.trim(),
-      timestamp: new Date()
-    }
+      timestamp: new Date(),
+    };
 
-    setMessages(prev => [...prev, userMessage])
-    setInputValue('')
-    setIsLoading(true)
-    setStreamingContent('')
+    setMessages((prev) => [...prev, userMessage]);
+    setInputValue("");
+    setIsLoading(true);
+    setStreamingContent("");
 
     if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto'
+      textareaRef.current.style.height = "auto";
     }
 
     try {
-      let fullResponse = ''
+      let fullResponse = "";
 
       await streamChatMessage(
         inputValue.trim(),
         (chunk) => {
-          fullResponse += chunk
-          setStreamingContent(fullResponse)
+          fullResponse += chunk;
+          setStreamingContent(fullResponse);
         },
-        () => { }
-      )
+        () => {},
+      );
 
       const assistantMessage: Message = {
         id: generateId(),
-        role: 'assistant',
+        role: "assistant",
         content: fullResponse,
-        timestamp: new Date()
-      }
-      setMessages(prev => [...prev, assistantMessage])
-      setStreamingContent('')
-      setIsLoading(false)
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, assistantMessage]);
+      setStreamingContent("");
+      setIsLoading(false);
     } catch (error) {
-      console.error('Chat error:', error)
+      console.error("Chat error:", error);
       const errorMessage: Message = {
         id: generateId(),
-        role: 'assistant',
-        content: 'Sorry, I encountered an error. Please try again.',
-        timestamp: new Date()
-      }
-      setMessages(prev => [...prev, errorMessage])
-      setStreamingContent('')
-      setIsLoading(false)
+        role: "assistant",
+        content: "Sorry, I encountered an error. Please try again.",
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, errorMessage]);
+      setStreamingContent("");
+      setIsLoading(false);
     }
-  }, [inputValue, isLoading])
+  }, [inputValue, isLoading]);
 
   const handleCopyMessage = useCallback(async (message: Message) => {
     try {
-      await navigator.clipboard.writeText(message.content)
-      setCopiedMessageId(message.id)
-      setTimeout(() => setCopiedMessageId(null), 2000)
+      await navigator.clipboard.writeText(message.content);
+      setCopiedMessageId(message.id);
+      setTimeout(() => setCopiedMessageId(null), 2000);
     } catch (error) {
-      console.error('Failed to copy:', error)
+      console.error("Failed to copy:", error);
     }
-  }, [])
+  }, []);
 
   const handleRegenerate = useCallback(async () => {
-    const lastUserIndex = messages.findLastIndex(m => m.role === 'user')
-    if (lastUserIndex === -1 || isLoading) return
+    const lastUserIndex = messages.findLastIndex((m) => m.role === "user");
+    if (lastUserIndex === -1 || isLoading) return;
 
-    const lastUserMessage = messages[lastUserIndex]
-    const messagesBeforeRegenerate = messages.slice(0, lastUserIndex)
-    setMessages(messagesBeforeRegenerate)
-    setInputValue(lastUserMessage.content)
-    setTimeout(() => handleSend(), 0)
-  }, [messages, isLoading, handleSend])
+    const lastUserMessage = messages[lastUserIndex];
+    const messagesBeforeRegenerate = messages.slice(0, lastUserIndex);
+    setMessages(messagesBeforeRegenerate);
+    setInputValue(lastUserMessage.content);
+    setTimeout(() => handleSend(), 0);
+  }, [messages, isLoading, handleSend]);
 
   const handleStartEdit = useCallback((message: Message) => {
-    if (message.role !== 'user') return
-    setEditingMessageId(message.id)
-    setEditValue(message.content)
-  }, [])
+    if (message.role !== "user") return;
+    setEditingMessageId(message.id);
+    setEditValue(message.content);
+  }, []);
 
   const handleSaveEdit = useCallback(() => {
     if (!editingMessageId || !editValue.trim()) {
-      setEditingMessageId(null)
-      setEditValue('')
-      return
+      setEditingMessageId(null);
+      setEditValue("");
+      return;
     }
-    const updatedMessages = messages.map(m =>
-      m.id === editingMessageId ? { ...m, content: editValue.trim() } : m
-    )
-    setMessages(updatedMessages)
-    setEditingMessageId(null)
-    setEditValue('')
-    setInputValue(editValue.trim())
-  }, [editingMessageId, editValue, messages])
+    const updatedMessages = messages.map((m) =>
+      m.id === editingMessageId ? { ...m, content: editValue.trim() } : m,
+    );
+    setMessages(updatedMessages);
+    setEditingMessageId(null);
+    setEditValue("");
+    setInputValue(editValue.trim());
+  }, [editingMessageId, editValue, messages]);
 
   const handleExampleClick = useCallback((prompt: string) => {
-    setInputValue(prompt)
-    setTimeout(() => textareaRef.current?.focus(), 0)
-  }, [])
+    setInputValue(prompt);
+    setTimeout(() => textareaRef.current?.focus(), 0);
+  }, []);
 
   const formatTime = (date: Date) => {
-    return new Date(date).toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true
-    })
-  }
+    return new Date(date).toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+  };
 
   return (
-    <div ref={chatContainerRef} className="relative flex flex-col h-[calc(100vh-64px)] overflow-y-auto bg-white">
+    <div
+      ref={chatContainerRef}
+      className="relative flex flex-col h-[calc(100vh-64px)] overflow-y-auto bg-white"
+    >
       <div className="flex-1 pb-32">
         <div className="max-w-3xl mx-auto px-4 py-6">
           {!hasMessages && !isLoading ? (
@@ -214,7 +217,8 @@ function ChatbotPage() {
                   How can I help secure your systems?
                 </h1>
                 <p className="text-gray-500 text-lg max-w-lg mx-auto">
-                  Get instant analysis and expert guidance on cybersecurity threats, vulnerabilities, and best practices.
+                  Get instant analysis and expert guidance on cybersecurity threats,
+                  vulnerabilities, and best practices.
                 </p>
               </div>
 
@@ -240,39 +244,47 @@ function ChatbotPage() {
               {messages.map((msg) => (
                 <div
                   key={msg.id}
-                  className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                  className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
                   onMouseEnter={() => setHoveredMessageId(msg.id)}
                   onMouseLeave={() => setHoveredMessageId(null)}
                 >
-                  <div className={`max-w-[85%] w-full ${msg.role === 'user' ? 'ml-auto' : 'mr-auto'}`}>
-                    {msg.role === 'assistant' && (
+                  <div
+                    className={`max-w-[85%] w-full ${msg.role === "user" ? "ml-auto" : "mr-auto"}`}
+                  >
+                    {msg.role === "assistant" && (
                       <div className="flex items-center gap-2 mb-2 ml-2">
                         <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
                           <SparklesIcon className="w-4 h-4 text-white" />
                         </div>
-                        <span className="text-xs font-semibold text-gray-500">Security Assistant</span>
+                        <span className="text-xs font-semibold text-gray-500">
+                          Security Assistant
+                        </span>
                       </div>
                     )}
                     <div
                       className={`
                         relative group
-                        ${msg.role === 'user'
-                          ? 'bg-gradient-to-br from-primary to-secondary text-white shadow-md'
-                          : 'bg-white text-gray-800 shadow-sm'
+                        ${
+                          msg.role === "user"
+                            ? "bg-gradient-to-br from-primary to-secondary text-white shadow-md"
+                            : "bg-white text-gray-800 shadow-sm"
                         }
                         p-4 shadow-sm
                       `}
                       style={{
-                        borderRadius: msg.role === 'user'
-                          ? '1.25rem 1.25rem 0.25rem 1.25rem'
-                          : '1.25rem 1.25rem 1.25rem 0.25rem'
+                        borderRadius:
+                          msg.role === "user"
+                            ? "1.25rem 1.25rem 0.25rem 1.25rem"
+                            : "1.25rem 1.25rem 1.25rem 0.25rem",
                       }}
                     >
                       {hoveredMessageId === msg.id && (
-                        <div className={`
-                          absolute ${msg.role === 'user' ? '-top-10 right-0' : '-top-10 left-0'}
+                        <div
+                          className={`
+                          absolute ${msg.role === "user" ? "-top-10 right-0" : "-top-10 left-0"}
                           flex items-center gap-1 bg-white rounded-lg shadow-lg border border-gray-200 p-1
-                        `}>
+                        `}
+                        >
                           <button
                             onClick={() => handleCopyMessage(msg)}
                             className="p-1.5 hover:bg-gray-100 rounded transition-colors duration-150 cursor-pointer"
@@ -283,7 +295,7 @@ function ChatbotPage() {
                               <ClipboardDocumentIcon className="w-4 h-4 text-gray-500" />
                             )}
                           </button>
-                          {msg.role === 'user' && (
+                          {msg.role === "user" && (
                             <button
                               onClick={() => handleStartEdit(msg)}
                               className="p-1.5 hover:bg-gray-100 rounded transition-colors duration-150 cursor-pointer"
@@ -311,7 +323,10 @@ function ChatbotPage() {
                           />
                           <div className="flex gap-2 justify-end">
                             <button
-                              onClick={() => { setEditingMessageId(null); setEditValue('') }}
+                              onClick={() => {
+                                setEditingMessageId(null);
+                                setEditValue("");
+                              }}
                               className="px-3 py-1.5 text-sm font-medium text-white/80 hover:text-white transition-colors cursor-pointer"
                             >
                               Cancel
@@ -326,16 +341,17 @@ function ChatbotPage() {
                         </div>
                       ) : (
                         <div className="text-sm md:text-base leading-relaxed break-words">
-                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                            {msg.content}
-                          </ReactMarkdown>
+                          <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
                         </div>
                       )}
                     </div>
-                    <div className={`flex items-center gap-2 mt-2 text-xs text-gray-500 ${msg.role === 'user' ? 'justify-end' : 'justify-start'
-                      }`}>
+                    <div
+                      className={`flex items-center gap-2 mt-2 text-xs text-gray-500 ${
+                        msg.role === "user" ? "justify-end" : "justify-start"
+                      }`}
+                    >
                       <span>{formatTime(msg.timestamp)}</span>
-                      {msg.role === 'user' && <CheckIcon className="w-3 h-3 text-green-500" />}
+                      {msg.role === "user" && <CheckIcon className="w-3 h-3 text-green-500" />}
                     </div>
                   </div>
                 </div>
@@ -348,11 +364,13 @@ function ChatbotPage() {
                       <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
                         <SparklesIcon className="w-4 h-4 text-white" />
                       </div>
-                      <span className="text-xs font-semibold text-gray-500">Security Assistant</span>
+                      <span className="text-xs font-semibold text-gray-500">
+                        Security Assistant
+                      </span>
                     </div>
                     <div
                       className="bg-white text-gray-800 p-4 shadow-sm"
-                      style={{ borderRadius: '1.25rem 1.25rem 1.25rem 0.25rem' }}
+                      style={{ borderRadius: "1.25rem 1.25rem 1.25rem 0.25rem" }}
                     >
                       <div className="text-sm md:text-base leading-relaxed break-words">
                         <ReactMarkdown remarkPlugins={[remarkGfm]}>
@@ -372,19 +390,32 @@ function ChatbotPage() {
                       <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
                         <SparklesIcon className="w-4 h-4 text-white" />
                       </div>
-                      <span className="text-xs font-semibold text-gray-500">Security Assistant</span>
+                      <span className="text-xs font-semibold text-gray-500">
+                        Security Assistant
+                      </span>
                     </div>
                     <div
                       className="bg-white p-4 shadow-sm"
-                      style={{ borderRadius: '1.25rem 1.25rem 1.25rem 0.25rem' }}
+                      style={{ borderRadius: "1.25rem 1.25rem 1.25rem 0.25rem" }}
                     >
                       <div className="flex items-center gap-2">
                         <div className="flex gap-1">
-                          <div className="w-2 h-2 bg-primary rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                          <div className="w-2 h-2 bg-primary rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                          <div className="w-2 h-2 bg-primary rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                          <div
+                            className="w-2 h-2 bg-primary rounded-full animate-bounce"
+                            style={{ animationDelay: "0ms" }}
+                          />
+                          <div
+                            className="w-2 h-2 bg-primary rounded-full animate-bounce"
+                            style={{ animationDelay: "150ms" }}
+                          />
+                          <div
+                            className="w-2 h-2 bg-primary rounded-full animate-bounce"
+                            style={{ animationDelay: "300ms" }}
+                          />
                         </div>
-                        <span className="text-sm text-gray-500">Analyzing threat indicators...</span>
+                        <span className="text-sm text-gray-500">
+                          Analyzing threat indicators...
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -404,9 +435,9 @@ function ChatbotPage() {
               onChange={(e) => setInputValue(e.target.value)}
               onPaste={handlePaste}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault()
-                  handleSend()
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSend();
                 }
               }}
               placeholder="Ask about security threats..."
@@ -429,17 +460,21 @@ function ChatbotPage() {
           </div>
           <div className="flex items-center justify-between mt-2 px-1">
             <span className="hidden sm:inline text-xs text-gray-500">
-              <kbd className="px-1.5 py-0.5 bg-gray-100 rounded border border-gray-200 font-mono text-[10px]">Enter</kbd>
+              <kbd className="px-1.5 py-0.5 bg-gray-100 rounded border border-gray-200 font-mono text-[10px]">
+                Enter
+              </kbd>
               <span className="ml-1">to send</span>
             </span>
-            <span className={`ml-auto text-xs ${inputValue.length > MAX_CHARS ? 'text-red-500 font-semibold' : 'text-gray-500'}`}>
+            <span
+              className={`ml-auto text-xs ${inputValue.length > MAX_CHARS ? "text-red-500 font-semibold" : "text-gray-500"}`}
+            >
               {inputValue.length} / {MAX_CHARS}
             </span>
           </div>
         </div>
       </div>
     </div>
-  )
+  );
 }
 
-export default ChatbotPage
+export default ChatbotPage;

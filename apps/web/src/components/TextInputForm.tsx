@@ -1,10 +1,8 @@
-import { useState, type FormEvent, type ChangeEvent } from 'react';
-import { predictText } from '../services/api';
-import {
-  MagnifyingGlassIcon
-} from '@heroicons/react/24/outline';
-import ErrorMessage from './ErrorMessage';
-import type { PredictionResult } from '../types';
+import { useState, type FormEvent, type ChangeEvent } from "react";
+import { predictText } from "../services/api";
+import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
+import ErrorMessage from "./ErrorMessage";
+import type { PredictionResult } from "../types";
 
 interface Props {
   onSuccess?: (result: PredictionResult) => void;
@@ -12,9 +10,9 @@ interface Props {
 }
 
 const TextInputForm: React.FC<Props> = ({ onSuccess }) => {
-  const [text, setText] = useState('');
+  const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
   const minChars = 10;
   const charCount = text.length;
@@ -22,17 +20,24 @@ const TextInputForm: React.FC<Props> = ({ onSuccess }) => {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!text.trim()) { setError('Please enter text to analyze'); return; }
-    if (!isValid) { setError(`Text must be at least ${minChars} characters`); return; }
-    setLoading(true); setError('');
+    if (!text.trim()) {
+      setError("Please enter text to analyze");
+      return;
+    }
+    if (!isValid) {
+      setError(`Text must be at least ${minChars} characters`);
+      return;
+    }
+    setLoading(true);
+    setError("");
     try {
       const result = await predictText(text);
       setLoading(false);
       if (onSuccess) onSuccess(result);
-      setText('');
+      setText("");
     } catch (err) {
       setLoading(false);
-      setError(err instanceof Error ? err.message : 'Failed to analyze text');
+      setError(err instanceof Error ? err.message : "Failed to analyze text");
     }
   };
 
@@ -48,7 +53,10 @@ const TextInputForm: React.FC<Props> = ({ onSuccess }) => {
         <textarea
           id="text-input"
           value={text}
-          onChange={(e: ChangeEvent<HTMLTextAreaElement>) => { setText(e.target.value); setError(''); }}
+          onChange={(e: ChangeEvent<HTMLTextAreaElement>) => {
+            setText(e.target.value);
+            setError("");
+          }}
           placeholder="Paste message content to analyze for phishing..."
           disabled={loading}
           rows={7}
@@ -57,16 +65,20 @@ const TextInputForm: React.FC<Props> = ({ onSuccess }) => {
           className="block w-full px-4 py-3 border-2 border-sky-200 rounded-xl bg-surface text-text placeholder-text-muted focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all duration-200 resize-none hover:border-primary/50 disabled:opacity-60 disabled:cursor-not-allowed"
         />
         <div id="char-count-hint" className="mt-2 flex items-center justify-between text-xs">
-          <span className={charCount < minChars && charCount > 0 ? 'text-warning font-medium' : 'text-text-muted'}>
+          <span
+            className={
+              charCount < minChars && charCount > 0 ? "text-warning font-medium" : "text-text-muted"
+            }
+          >
             {charCount} characters
           </span>
-          <span className={isValid ? 'text-success font-medium' : 'text-text-muted'}>
-            {isValid ? 'Minimum met' : `${minChars - charCount} more needed`}
+          <span className={isValid ? "text-success font-medium" : "text-text-muted"}>
+            {isValid ? "Minimum met" : `${minChars - charCount} more needed`}
           </span>
         </div>
         <div className="mt-1 h-1.5 bg-sky-100 rounded-full overflow-hidden">
           <div
-            className={`h-full rounded-full transition-all duration-300 ${isValid ? 'bg-success' : 'bg-warning'}`}
+            className={`h-full rounded-full transition-all duration-300 ${isValid ? "bg-success" : "bg-warning"}`}
             style={{ width: `${progressPct}%` }}
           />
         </div>
@@ -82,7 +94,11 @@ const TextInputForm: React.FC<Props> = ({ onSuccess }) => {
       >
         {loading ? (
           <>
-            <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" role="status" aria-label="Analyzing"></div>
+            <div
+              className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"
+              role="status"
+              aria-label="Analyzing"
+            ></div>
             Analyzing...
           </>
         ) : (
