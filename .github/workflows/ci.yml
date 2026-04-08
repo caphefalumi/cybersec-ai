@@ -149,9 +149,9 @@ jobs:
       - name: Run lint
         run: |
           if [ "${{ matrix.app }}" == "web" ]; then
-            bun run lint
+            bun run lint:prod
           elif [ "${{ matrix.app }}" == "worker" ]; then
-            bun run lint
+            bun run lint:prod
           else
             uv run ruff check .
           fi
