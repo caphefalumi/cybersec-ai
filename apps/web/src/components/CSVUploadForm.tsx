@@ -226,8 +226,8 @@ const CSVUploadForm: React.FC<Props> = ({ onSuccess, onError }) => {
             </p>
             <p className="text-sm text-blue-900 mt-1">
               {estimatedSeconds === null
-                ? "All rows selected. Estimate uses 4 seconds per 1,000 rows and will depend on file row count."
-                : `~${(estimatedSeconds * 4).toFixed(0)} seconds (1,000 rows = 4 seconds).`}
+                ? "All rows selected. Estimate uses 15 seconds per 1,000 rows and will depend on file row count."
+                : `~${(estimatedSeconds * 15).toFixed(0)} seconds (1,000 rows = 15 seconds).`}
             </p>
           </div>
         </>
