@@ -5,6 +5,7 @@ import ErrorMessage from "../components/ErrorMessage";
 import SuccessMessage from "../components/SuccessMessage";
 import LoadingSpinner from "../components/LoadingSpinner";
 import PieChart from "../components/charts/PieChart";
+import BarChart from "../components/charts/BarChart";
 import MultiModelMetricsChart from "../components/charts/MultiModelMetricsChart";
 import ExportButton from "../components/ExportButton";
 import {
@@ -17,6 +18,14 @@ import type { UploadResponse } from "../types";
 type PredictionFilter = "all" | "correct" | "incorrect";
 type VisualizationTab = "metrics" | "distribution" | "confusion" | "frame";
 type PredictionFrameRow = NonNullable<UploadResponse["prediction_frame"]>[number];
+type DistributionChartPayload = {
+  labels?: string[];
+  values?: number[];
+};
+type ConfusionMatrixPayload = {
+  labels?: string[];
+  matrix?: number[][];
+};
 
 const PREDICTION_FRAME_PAGE_SIZE = 50;
 const MULTI_MODEL_FRAME_PREVIEW_ROWS = 50;
@@ -50,6 +59,112 @@ function applyPredictionFilter(rows: PredictionFrameRow[], predictionFilter: Pre
     return rows.filter((row) => row.Actual !== "Unknown" && !row.is_correct);
   }
   return rows;
+}
+
+function normalizePredictionLabel(label?: string | null): "Legitimate" | "Fraud" | null {
+  if (!label) {
+    return null;
+  }
+
+  const normalized = label.trim().toLowerCase();
+  if (
+    normalized === "legitimate" ||
+    normalized === "safe" ||
+    normalized === "non-fraud" ||
+    normalized === "non fraud"
+  ) {
+    return "Legitimate";
+  }
+  if (normalized === "fraud" || normalized === "phishing" || normalized === "malicious") {
+    return "Fraud";
+  }
+
+  return null;
+}
+
+function normalizeDistributionData(chart?: DistributionChartPayload | null) {
+  if (!chart) {
+    return null;
+  }
+
+  const labels = chart.labels || [];
+  const values = chart.values || [];
+
+  let legitimateCount = 0;
+  let fraudCount = 0;
+
+  labels.forEach((label, index) => {
+    const value = Number(values[index] || 0);
+    const normalizedLabel = normalizePredictionLabel(label);
+
+    if (normalizedLabel === "Legitimate") {
+      legitimateCount += value;
+      return;
+    }
+    if (normalizedLabel === "Fraud") {
+      fraudCount += value;
+    }
+  });
+
+  if (legitimateCount === 0 && fraudCount === 0 && values.length >= 2) {
+    legitimateCount = Number(values[0] || 0);
+    fraudCount = Number(values[1] || 0);
+  }
+
+  return {
+    labels: ["Legitimate", "Fraud"],
+    values: [legitimateCount, fraudCount],
+  };
+}
+
+function normalizeConfusionMatrix(confusion?: ConfusionMatrixPayload | null) {
+  if (!confusion?.matrix || confusion.matrix.length === 0) {
+    return null;
+  }
+
+  const labels = confusion.labels || [];
+  const getLabelIndex = (target: "Legitimate" | "Fraud", fallbackIndex: number) => {
+    const foundIndex = labels.findIndex((label) => normalizePredictionLabel(label) === target);
+    return foundIndex >= 0 ? foundIndex : fallbackIndex;
+  };
+
+  const legitimateIndex = getLabelIndex("Legitimate", 0);
+  const fraudIndex = getLabelIndex("Fraud", legitimateIndex === 0 ? 1 : 0);
+
+  const getValue = (rowIndex: number, colIndex: number) =>
+    Number(confusion.matrix?.[rowIndex]?.[colIndex] || 0);
+
+  return {
+    labels: ["Legitimate", "Fraud"],
+    matrix: [
+      [
+        getValue(legitimateIndex, legitimateIndex),
+        getValue(legitimateIndex, fraudIndex),
+      ],
+      [getValue(fraudIndex, legitimateIndex), getValue(fraudIndex, fraudIndex)],
+    ],
+  };
+}
+
+function getPredictionBadgeClass(label: string) {
+  const normalizedLabel = normalizePredictionLabel(label);
+  if (normalizedLabel === "Legitimate") {
+    return "inline-flex items-center rounded-md border border-success/20 bg-success/10 px-2.5 py-1 text-xs font-semibold text-success";
+  }
+  if (normalizedLabel === "Fraud") {
+    return "inline-flex items-center rounded-md border border-danger/20 bg-danger/10 px-2.5 py-1 text-xs font-semibold text-danger";
+  }
+  return "inline-flex items-center rounded-md border border-sky-200 bg-white px-2.5 py-1 text-xs font-semibold text-text";
+}
+
+function getCorrectnessBadgeClass(isCorrect: boolean | null) {
+  if (isCorrect === null) {
+    return "inline-flex items-center rounded-md border border-sky-200 bg-white px-2.5 py-1 text-xs font-semibold text-text-muted";
+  }
+  if (isCorrect) {
+    return "inline-flex items-center rounded-md border border-success/20 bg-success/10 px-2.5 py-1 text-xs font-semibold text-success";
+  }
+  return "inline-flex items-center rounded-md border border-danger/20 bg-danger/10 px-2.5 py-1 text-xs font-semibold text-danger";
 }
 
 function UploadPage() {
@@ -363,6 +478,16 @@ function UploadPage() {
 
   const pieDistributionChartTitle = `${distributionBaseTitle} Pie Chart`;
 
+  const normalizedSingleDistribution = useMemo(
+    () => normalizeDistributionData(result?.bar_chart),
+    [result?.bar_chart],
+  );
+
+  const normalizedSingleConfusion = useMemo(
+    () => normalizeConfusionMatrix(result?.confusion_matrix),
+    [result?.confusion_matrix],
+  );
+
   const formatDisplayUrl = (url: string): string => {
     if (!isUrlTask || !showDomainOnly) {
       return url;
@@ -466,7 +591,7 @@ function UploadPage() {
                     <p className="text-sm font-semibold text-text mt-1">
                       {jobStatus.models_completed || 0} / {jobStatus.models_total}
                       {jobStatus.current_model_type
-                        ? ` (current: ${formatModelLabel(jobStatus.current_model_type)})`
+                        ? ` (Current: ${formatModelLabel(jobStatus.current_model_type)})`
                         : ""}
                     </p>
                   </div>
@@ -632,42 +757,60 @@ function UploadPage() {
                   (isMultiModelResult ? (
                     <div className="space-y-6">
                       {modelResultEntries.map(([modelType, modelResult]) => {
-                        if (!modelResult.bar_chart) {
+                        const normalizedDistribution = normalizeDistributionData(
+                          modelResult.bar_chart,
+                        );
+
+                        if (!normalizedDistribution) {
                           return null;
                         }
 
                         return (
                           <div
                             key={modelType}
-                            className="rounded-xl border border-sky-100 bg-background p-4"
+                            className="rounded-xl border-2 border-black bg-white p-4"
                           >
                             <h3 className="text-lg font-bold text-text mb-3">
                               {formatModelLabel(modelType)} Distribution
                             </h3>
-                            <PieChart
-                              data={{
-                                labels: modelResult.bar_chart.labels,
-                                values: modelResult.bar_chart.values,
-                              }}
-                              title={`${formatModelLabel(modelType)} Prediction Distribution`}
-                            />
+                            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                              <div className="rounded-xl border border-sky-100 bg-white p-3">
+                                <BarChart
+                                  data={normalizedDistribution}
+                                  title={`${formatModelLabel(modelType)} Prediction Distribution (Bar Chart)`}
+                                />
+                              </div>
+                              <div className="rounded-xl border border-sky-100 bg-white p-3">
+                                <PieChart
+                                  data={normalizedDistribution}
+                                  title={`${formatModelLabel(modelType)} Prediction Distribution (Pie Chart)`}
+                                />
+                              </div>
+                            </div>
                           </div>
                         );
                       })}
                     </div>
                   ) : (
-                    result.bar_chart && (
+                    normalizedSingleDistribution && (
                       <div className="space-y-8">
                         <h2 className="text-xl font-bold text-text mb-4">
                           {distributionBaseTitle}
                         </h2>
-                        <PieChart
-                          data={{
-                            labels: result.bar_chart.labels,
-                            values: result.bar_chart.values,
-                          }}
-                          title={pieDistributionChartTitle}
-                        />
+                        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                          <div className="rounded-xl border border-sky-100 bg-white p-3">
+                            <BarChart
+                              data={normalizedSingleDistribution}
+                              title={`${distributionBaseTitle} Bar Chart`}
+                            />
+                          </div>
+                          <div className="rounded-xl border border-sky-100 bg-white p-3">
+                            <PieChart
+                              data={normalizedSingleDistribution}
+                              title={pieDistributionChartTitle}
+                            />
+                          </div>
+                        </div>
                       </div>
                     )
                   ))}
@@ -676,50 +819,56 @@ function UploadPage() {
                   (isMultiModelResult ? (
                     <div className="space-y-6">
                       {modelResultEntries.map(([modelType, modelResult]) => {
-                        if (!modelResult.confusion_matrix) {
+                        const normalizedConfusion = normalizeConfusionMatrix(
+                          modelResult.confusion_matrix,
+                        );
+
+                        if (!normalizedConfusion) {
                           return null;
                         }
 
                         return (
                           <div
                             key={modelType}
-                            className="rounded-xl border border-sky-100 bg-background p-4"
+                            className="rounded-xl border border-sky-100 bg-white p-4"
                           >
                             <h3 className="text-lg font-bold text-text mb-3">
                               {formatModelLabel(modelType)} Confusion Matrix
                             </h3>
-                            <div className="overflow-x-auto">
-                              <table className="w-full text-sm border border-sky-100 rounded-xl overflow-hidden">
+                            <div className="overflow-x-auto rounded-xl border-2 border-black">
+                              <table className="w-full text-sm border-2 border-black rounded-xl overflow-hidden border-collapse">
                                 <thead className="bg-white">
                                   <tr>
-                                    <th className="px-4 py-3 text-left font-semibold text-text">
+                                    <th className="px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                       Actual \ Predicted
                                     </th>
-                                    <th className="px-4 py-3 text-left font-semibold text-text">
+                                    <th className="px-4 py-3 text-left font-semibold text-success bg-success/10 border-2 border-black">
                                       Legitimate
                                     </th>
-                                    <th className="px-4 py-3 text-left font-semibold text-text">
+                                    <th className="px-4 py-3 text-left font-semibold text-danger bg-danger/10 border-2 border-black">
                                       Fraud
                                     </th>
                                   </tr>
                                 </thead>
                                 <tbody>
                                   <tr className="border-t border-sky-100">
-                                    <td className="px-4 py-3 font-medium text-text">Legitimate</td>
-                                    <td className="px-4 py-3 text-text">
-                                      {modelResult.confusion_matrix.matrix[0]?.[0] ?? 0}
+                                    <td className="px-4 py-3 font-medium text-success bg-success/10 border-2 border-black">
+                                      Legitimate
                                     </td>
-                                    <td className="px-4 py-3 text-text">
-                                      {modelResult.confusion_matrix.matrix[0]?.[1] ?? 0}
+                                    <td className="px-4 py-3 text-success bg-success/10 font-semibold border-2 border-black">
+                                      {normalizedConfusion.matrix[0]?.[0] ?? 0}
+                                    </td>
+                                    <td className="px-4 py-3 text-danger bg-danger/10 font-semibold border-2 border-black">
+                                      {normalizedConfusion.matrix[0]?.[1] ?? 0}
                                     </td>
                                   </tr>
                                   <tr className="border-t border-sky-100">
-                                    <td className="px-4 py-3 font-medium text-text">Fraud</td>
-                                    <td className="px-4 py-3 text-text">
-                                      {modelResult.confusion_matrix.matrix[1]?.[0] ?? 0}
+                                    <td className="px-4 py-3 font-medium text-danger bg-danger/10 border-2 border-black">Fraud</td>
+                                    <td className="px-4 py-3 text-danger bg-danger/10 font-semibold border-2 border-black">
+                                      {normalizedConfusion.matrix[1]?.[0] ?? 0}
                                     </td>
-                                    <td className="px-4 py-3 text-text">
-                                      {modelResult.confusion_matrix.matrix[1]?.[1] ?? 0}
+                                    <td className="px-4 py-3 text-success bg-success/10 font-semibold border-2 border-black">
+                                      {normalizedConfusion.matrix[1]?.[1] ?? 0}
                                     </td>
                                   </tr>
                                 </tbody>
@@ -729,39 +878,43 @@ function UploadPage() {
                         );
                       })}
                     </div>
-                  ) : result.confusion_matrix ? (
+                  ) : normalizedSingleConfusion ? (
                     <div>
                       <h2 className="text-xl font-bold text-text mb-4">Confusion Matrix</h2>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-sm border border-sky-100 rounded-xl overflow-hidden">
-                          <thead className="bg-background">
+                      <div className="overflow-x-auto rounded-xl border-2 border-black">
+                        <table className="w-full text-sm border-2 border-black rounded-xl overflow-hidden border-collapse">
+                          <thead className="bg-white">
                             <tr>
-                              <th className="px-4 py-3 text-left font-semibold text-text">
+                              <th className="px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                 Actual \ Predicted
                               </th>
-                              <th className="px-4 py-3 text-left font-semibold text-text">
+                              <th className="px-4 py-3 text-left font-semibold text-success bg-success/10 border-2 border-black">
                                 Legitimate
                               </th>
-                              <th className="px-4 py-3 text-left font-semibold text-text">Fraud</th>
+                              <th className="px-4 py-3 text-left font-semibold text-danger bg-danger/10 border-2 border-black">
+                                Fraud
+                              </th>
                             </tr>
                           </thead>
                           <tbody>
                             <tr className="border-t border-sky-100">
-                              <td className="px-4 py-3 font-medium text-text">Legitimate</td>
-                              <td className="px-4 py-3 text-text">
-                                {result.confusion_matrix.matrix[0]?.[0] ?? 0}
+                              <td className="px-4 py-3 font-medium text-success bg-success/10 border-2 border-black">
+                                Legitimate
                               </td>
-                              <td className="px-4 py-3 text-text">
-                                {result.confusion_matrix.matrix[0]?.[1] ?? 0}
+                              <td className="px-4 py-3 text-success bg-success/10 font-semibold border-2 border-black">
+                                {normalizedSingleConfusion.matrix[0]?.[0] ?? 0}
+                              </td>
+                              <td className="px-4 py-3 text-danger bg-danger/10 font-semibold border-2 border-black">
+                                {normalizedSingleConfusion.matrix[0]?.[1] ?? 0}
                               </td>
                             </tr>
                             <tr className="border-t border-sky-100">
-                              <td className="px-4 py-3 font-medium text-text">Fraud</td>
-                              <td className="px-4 py-3 text-text">
-                                {result.confusion_matrix.matrix[1]?.[0] ?? 0}
+                              <td className="px-4 py-3 font-medium text-danger bg-danger/10 border-2 border-black">Fraud</td>
+                              <td className="px-4 py-3 text-danger bg-danger/10 font-semibold border-2 border-black">
+                                {normalizedSingleConfusion.matrix[1]?.[0] ?? 0}
                               </td>
-                              <td className="px-4 py-3 text-text">
-                                {result.confusion_matrix.matrix[1]?.[1] ?? 0}
+                              <td className="px-4 py-3 text-success bg-success/10 font-semibold border-2 border-black">
+                                {normalizedSingleConfusion.matrix[1]?.[1] ?? 0}
                               </td>
                             </tr>
                           </tbody>
@@ -819,7 +972,7 @@ function UploadPage() {
                         </div>
                       </div>
 
-                      <div className="p-4 rounded-xl border border-sky-100 bg-background">
+                      <div className="p-4 rounded-xl border border-sky-100 bg-white">
                         <p className="text-sm font-semibold text-text mb-3">Model Output Filters</p>
                         <div className="flex flex-wrap gap-2">
                           {modelResultEntries.map(([modelType, modelResult]) => {
@@ -838,9 +991,7 @@ function UploadPage() {
                                   onChange={() => toggleFrameModel(modelType)}
                                   className="w-4 h-4 text-primary border-sky-300 rounded"
                                 />
-                                <span>
-                                  {formatModelLabel(modelType)} ({rowCount})
-                                </span>
+                                <span>{formatModelLabel(modelType)}</span>
                               </label>
                             );
                           })}
@@ -865,29 +1016,29 @@ function UploadPage() {
                           return (
                             <div
                               key={modelType}
-                              className="rounded-xl border border-sky-100 bg-background p-4"
+                              className="rounded-xl border-2 border-sky-100 bg-white p-4"
                             >
                               <h3 className="text-lg font-bold text-text mb-3">
                                 {formatModelLabel(modelType)} Prediction Frame
                               </h3>
 
-                              <div className="overflow-x-auto">
-                                <table className="w-full text-sm border border-sky-100 rounded-xl overflow-hidden">
-                                  <thead className="bg-white">
+                              <div className="overflow-x-auto rounded-xl border-2 border-black">
+                                <table className="w-full min-w-[760px] table-fixed text-sm border-2 border-black rounded-xl overflow-hidden border-collapse">
+                                  <thead className="bg-background">
                                     <tr>
-                                      <th className="px-4 py-3 text-left font-semibold text-text">
+                                      <th className="w-[40%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                         {firstColumnLabel}
                                       </th>
-                                      <th className="px-4 py-3 text-left font-semibold text-text">
+                                      <th className="w-[15%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                         Predict
                                       </th>
-                                      <th className="px-4 py-3 text-left font-semibold text-text">
+                                      <th className="w-[15%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                         Actual
                                       </th>
-                                      <th className="px-4 py-3 text-left font-semibold text-text">
+                                      <th className="w-[15%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                         Correct
                                       </th>
-                                      <th className="px-4 py-3 text-left font-semibold text-text">
+                                      <th className="w-[15%] px-4 py-3 text-left font-semibold text-text whitespace-nowrap border-2 border-black">
                                         Confidence
                                       </th>
                                     </tr>
@@ -899,28 +1050,42 @@ function UploadPage() {
                                         className="border-t border-sky-100"
                                       >
                                         <td
-                                          className="px-4 py-3 text-text max-w-72 truncate"
+                                          className="px-4 py-3 text-text break-all align-top border-2 border-black"
                                           title={formatDisplayUrl(row.URL)}
                                         >
                                           {formatDisplayUrl(row.URL)}
                                         </td>
-                                        <td className="px-4 py-3 text-text">{row.Predict}</td>
-                                        <td className="px-4 py-3 text-text">{row.Actual}</td>
-                                        <td className="px-4 py-3 text-text">
-                                          {row.Actual === "Unknown"
-                                            ? "N/A"
-                                            : row.is_correct
-                                              ? "Yes"
-                                              : "No"}
+                                        <td className="px-4 py-3 text-text border-2 border-black">
+                                          <span className={getPredictionBadgeClass(row.Predict)}>
+                                            {row.Predict}
+                                          </span>
                                         </td>
-                                        <td className="px-4 py-3 text-text">
+                                        <td className="px-4 py-3 text-text border-2 border-black">
+                                          <span className={getPredictionBadgeClass(row.Actual)}>
+                                            {row.Actual}
+                                          </span>
+                                        </td>
+                                        <td className="px-4 py-3 text-text border-2 border-black">
+                                          <span
+                                            className={getCorrectnessBadgeClass(
+                                              row.Actual === "Unknown" ? null : row.is_correct,
+                                            )}
+                                          >
+                                            {row.Actual === "Unknown"
+                                              ? "N/A"
+                                              : row.is_correct
+                                                ? "Yes"
+                                                : "No"}
+                                          </span>
+                                        </td>
+                                        <td className="px-4 py-3 text-text whitespace-nowrap border-2 border-black">
                                           {(row.confidence_score * 100).toFixed(2)}%
                                         </td>
                                       </tr>
                                     ))}
                                     {previewRows.length === 0 && (
                                       <tr className="border-t border-sky-100">
-                                        <td className="px-4 py-4 text-text-muted" colSpan={5}>
+                                        <td className="px-4 py-4 text-text-muted border-2 border-black" colSpan={5}>
                                           No predictions available for this filter.
                                         </td>
                                       </tr>
@@ -980,23 +1145,23 @@ function UploadPage() {
                           </div>
                         </div>
 
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-sm border border-sky-100 rounded-xl overflow-hidden">
+                        <div className="overflow-x-auto rounded-xl border-2 border-black">
+                          <table className="w-full min-w-[760px] table-fixed text-sm border-2 border-black rounded-xl overflow-hidden border-collapse">
                             <thead className="bg-background">
                               <tr>
-                                <th className="px-4 py-3 text-left font-semibold text-text">
+                                <th className="w-[40%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                   {firstColumnLabel}
                                 </th>
-                                <th className="px-4 py-3 text-left font-semibold text-text">
+                                <th className="w-[15%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                   Predict
                                 </th>
-                                <th className="px-4 py-3 text-left font-semibold text-text">
+                                <th className="w-[15%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                   Actual
                                 </th>
-                                <th className="px-4 py-3 text-left font-semibold text-text">
+                                <th className="w-[15%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                   Correct
                                 </th>
-                                <th className="px-4 py-3 text-left font-semibold text-text">
+                                <th className="w-[15%] px-4 py-3 text-left font-semibold text-text whitespace-nowrap border-2 border-black">
                                   Confidence
                                 </th>
                               </tr>
@@ -1008,28 +1173,42 @@ function UploadPage() {
                                   className="border-t border-sky-100"
                                 >
                                   <td
-                                    className="px-4 py-3 text-text max-w-72 truncate"
+                                    className="px-4 py-3 text-text break-all align-top border-2 border-black"
                                     title={formatDisplayUrl(row.URL)}
                                   >
                                     {formatDisplayUrl(row.URL)}
                                   </td>
-                                  <td className="px-4 py-3 text-text">{row.Predict}</td>
-                                  <td className="px-4 py-3 text-text">{row.Actual}</td>
-                                  <td className="px-4 py-3 text-text">
-                                    {row.Actual === "Unknown"
-                                      ? "N/A"
-                                      : row.is_correct
-                                        ? "Yes"
-                                        : "No"}
+                                  <td className="px-4 py-3 text-text border-2 border-black">
+                                    <span className={getPredictionBadgeClass(row.Predict)}>
+                                      {row.Predict}
+                                    </span>
                                   </td>
-                                  <td className="px-4 py-3 text-text">
+                                  <td className="px-4 py-3 text-text border-2 border-black">
+                                    <span className={getPredictionBadgeClass(row.Actual)}>
+                                      {row.Actual}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-3 text-text border-2 border-black">
+                                    <span
+                                      className={getCorrectnessBadgeClass(
+                                        row.Actual === "Unknown" ? null : row.is_correct,
+                                      )}
+                                    >
+                                      {row.Actual === "Unknown"
+                                        ? "N/A"
+                                        : row.is_correct
+                                          ? "Yes"
+                                          : "No"}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-3 text-text whitespace-nowrap border-2 border-black">
                                     {(row.confidence_score * 100).toFixed(2)}%
                                   </td>
                                 </tr>
                               ))}
                               {pagedPredictionFrame.length === 0 && (
                                 <tr className="border-t border-sky-100">
-                                  <td className="px-4 py-4 text-text-muted" colSpan={5}>
+                                  <td className="px-4 py-4 text-text-muted border-2 border-black" colSpan={5}>
                                     No predictions available for this filter.
                                   </td>
                                 </tr>
