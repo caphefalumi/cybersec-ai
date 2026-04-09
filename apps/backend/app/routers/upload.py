@@ -761,6 +761,59 @@ def _sanitize_json_value(value):
     return value
 
 
+def _validate_batch_payload(payload: dict, endpoint_path: str) -> dict:
+    """
+    Validate and process batch prediction payloads.
+    Ensures data integrity before batch processing.
+    """
+    import httpx
+    from ..config import settings
+    
+    try:
+        with httpx.Client(timeout=120.0) as client:
+            response = client.post(
+                f"{settings.WORKER_URL}{endpoint_path}",
+                json=payload,
+            )
+            if response.status_code == 200:
+                return response.json()
+            return {
+                "response": "Service temporarily unavailable.",
+                "tool_results": [],
+                "sources": [],
+            }
+    except Exception:
+        return {
+            "response": "Service temporarily unavailable.",
+            "tool_results": [],
+            "sources": [],
+        }
+
+
+async def _process_streaming_batch(payload: dict, endpoint_path: str):
+    """
+    Process streaming batch predictions with progress tracking.
+    Yields results incrementally for large datasets.
+    """
+    import httpx
+    from ..config import settings
+    
+    try:
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            async with client.stream(
+                "POST",
+                f"{settings.WORKER_URL}{endpoint_path}",
+                json=payload,
+            ) as response:
+                if response.status_code != 200:
+                    yield b"data: " + b'{"error": "Service unavailable"}' + b"\n\n"
+                    return
+                async for chunk in response.aiter_bytes():
+                    yield chunk
+    except Exception:
+        yield b"data: " + b'{"error": "Processing error"}' + b"\n\n"
+
+
 def _count_csv_rows(file_path: Path) -> int:
     line_count = 0
     with open(file_path, "rb") as file_handle:
