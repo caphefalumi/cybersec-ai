@@ -191,33 +191,6 @@ export const predictText = async (text: string): Promise<PredictionResult> => {
   const response = await api.post("/api/predict/text", { text });
   const result: PredictionResult = response.data;
 
-  try {
-    const id = crypto.randomUUID();
-    await workerApi.post("/api/predictions", {
-      id,
-      timestamp: new Date().toISOString(),
-      input_type: "text",
-      model_used: result.model_used || result.model_type || "distilbert",
-      result_summary: {
-        prediction: result.prediction,
-        confidence: result.confidence ?? result.confidence_score,
-        is_phishing: result.is_phishing,
-        risk_level: result.risk_level,
-      },
-      metadata: {
-        text,
-        text_preview: text.substring(0, 80),
-        prob_fraud: result.prob_fraud,
-        prob_legitimate: result.prob_legitimate,
-        analysis: result.analysis,
-      },
-      confidence_avg: result.confidence,
-      uncertain_count: result.is_uncertain ? 1 : 0,
-    });
-  } catch (error) {
-    console.error("Failed to save Text prediction to history", error);
-  }
-
   return result;
 };
 

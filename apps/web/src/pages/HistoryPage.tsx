@@ -45,13 +45,6 @@ function toStringValue(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
-function chooseFullText(preferred: string | null, fallback: string | null): string | null {
-  if (preferred && !preferred.trim().endsWith("...")) {
-    return preferred;
-  }
-  return fallback ?? preferred;
-}
-
 function deriveInputValue(
   item: HistoryRow,
   summary: Record<string, unknown>,
@@ -67,12 +60,7 @@ function deriveInputValue(
   if (item.input_type === "text") {
     const metadataText = toStringValue(metadata.text);
     const summaryText = toStringValue(summary.text);
-    const fallbackText =
-      metadataText ??
-      itemInput ??
-      toStringValue(summary.text_preview) ??
-      toStringValue(metadata.text_preview);
-    const text = chooseFullText(summaryText, fallbackText) ?? fallbackText;
+    const text = metadataText ?? summaryText ?? itemInput;
     return text ?? "Text not available";
   }
 
