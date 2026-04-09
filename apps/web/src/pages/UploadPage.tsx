@@ -27,8 +27,8 @@ type ConfusionMatrixPayload = {
   matrix?: number[][];
 };
 
-const PREDICTION_FRAME_PAGE_SIZE = 50;
-const MULTI_MODEL_FRAME_PREVIEW_ROWS = 50;
+const PREDICTION_FRAME_PAGE_SIZE = 20;
+const MULTI_MODEL_FRAME_PREVIEW_ROWS = 20;
 const POLL_INTERVAL_MS = 5000;
 const RATE_LIMIT_POLL_INTERVAL_MS = 10000;
 
@@ -175,6 +175,7 @@ function UploadPage() {
   const [activeTab, setActiveTab] = useState<VisualizationTab>("metrics");
   const [predictionFilter, setPredictionFilter] = useState<PredictionFilter>("all");
   const [showDomainOnly, setShowDomainOnly] = useState<boolean>(false);
+  const [showAllFrameText, setShowAllFrameText] = useState<boolean>(false);
   const [predictionPage, setPredictionPage] = useState<number>(1);
   const [selectedFrameModels, setSelectedFrameModels] = useState<string[]>([]);
 
@@ -430,6 +431,7 @@ function UploadPage() {
   useEffect(() => {
     setPredictionFilter("all");
     setShowDomainOnly(false);
+    setShowAllFrameText(false);
     setPredictionPage(1);
     if (isMultiModelResult) {
       setSelectedFrameModels(modelResultKeys);
@@ -970,6 +972,14 @@ function UploadPage() {
                               {showDomainOnly ? "Domain Name: On" : "Domain Name: Off"}
                             </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => setShowAllFrameText((value) => !value)}
+                            className={`px-3 py-1.5 text-sm rounded-lg border ${showAllFrameText ? "bg-primary text-white border-primary" : "bg-surface text-text border-sky-200 hover:border-primary/50"}`}
+                            title="Toggle full text display for prediction frame"
+                          >
+                            {showAllFrameText ? "Show All: On" : "Show All: Off"}
+                          </button>
                         </div>
                       </div>
 
@@ -1027,19 +1037,19 @@ function UploadPage() {
                                 <table className="w-full min-w-[760px] table-fixed text-sm border-2 border-black rounded-xl overflow-hidden border-collapse">
                                   <thead className="bg-background">
                                     <tr>
-                                      <th className="w-[40%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
+                                      <th className="w-[30%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                         {firstColumnLabel}
                                       </th>
-                                      <th className="w-[15%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
+                                      <th className="w-[17%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                         Predict
                                       </th>
-                                      <th className="w-[15%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
+                                      <th className="w-[17%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                         Actual
                                       </th>
-                                      <th className="w-[15%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
+                                      <th className="w-[18%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                         Correct
                                       </th>
-                                      <th className="w-[15%] px-4 py-3 text-left font-semibold text-text whitespace-nowrap border-2 border-black">
+                                      <th className="w-[18%] px-4 py-3 text-left font-semibold text-text whitespace-nowrap border-2 border-black">
                                         Confidence
                                       </th>
                                     </tr>
@@ -1051,7 +1061,7 @@ function UploadPage() {
                                         className="border-t border-sky-100"
                                       >
                                         <td
-                                          className="px-4 py-3 text-text break-all align-top border-2 border-black"
+                                          className={`px-4 py-3 text-text align-top border-2 border-black ${showAllFrameText ? "whitespace-normal break-all" : "truncate"}`}
                                           title={formatDisplayUrl(row.URL)}
                                         >
                                           {formatDisplayUrl(row.URL)}
@@ -1146,6 +1156,14 @@ function UploadPage() {
                                 {showDomainOnly ? "Domain Name: On" : "Domain Name: Off"}
                               </button>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => setShowAllFrameText((value) => !value)}
+                              className={`px-3 py-1.5 text-sm rounded-lg border ${showAllFrameText ? "bg-primary text-white border-primary" : "bg-surface text-text border-sky-200 hover:border-primary/50"}`}
+                              title="Toggle full text display for prediction frame"
+                            >
+                              {showAllFrameText ? "Show All: On" : "Show All: Off"}
+                            </button>
                           </div>
                         </div>
 
@@ -1153,19 +1171,19 @@ function UploadPage() {
                           <table className="w-full min-w-[760px] table-fixed text-sm border-2 border-black rounded-xl overflow-hidden border-collapse">
                             <thead className="bg-background">
                               <tr>
-                                <th className="w-[40%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
+                                <th className="w-[30%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                   {firstColumnLabel}
                                 </th>
-                                <th className="w-[15%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
+                                <th className="w-[17%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                   Predict
                                 </th>
-                                <th className="w-[15%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
+                                <th className="w-[17%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                   Actual
                                 </th>
-                                <th className="w-[15%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
+                                <th className="w-[18%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                   Correct
                                 </th>
-                                <th className="w-[15%] px-4 py-3 text-left font-semibold text-text whitespace-nowrap border-2 border-black">
+                                <th className="w-[18%] px-4 py-3 text-left font-semibold text-text whitespace-nowrap border-2 border-black">
                                   Confidence
                                 </th>
                               </tr>
@@ -1177,7 +1195,7 @@ function UploadPage() {
                                   className="border-t border-sky-100"
                                 >
                                   <td
-                                    className="px-4 py-3 text-text break-all align-top border-2 border-black"
+                                    className={`px-4 py-3 text-text align-top border-2 border-black ${showAllFrameText ? "whitespace-normal break-all" : "truncate"}`}
                                     title={formatDisplayUrl(row.URL)}
                                   >
                                     {formatDisplayUrl(row.URL)}

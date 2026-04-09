@@ -1953,8 +1953,6 @@ def _build_email_async_result(
 
             if len(captured_rows) < MAX_RESPONSE_TABLE_ROWS:
                 text_preview = texts[idx].replace("\n", " ").strip()
-                if len(text_preview) > 180:
-                    text_preview = text_preview[:177] + "..."
 
                 captured_rows.append(
                     {
@@ -2161,8 +2159,6 @@ def _build_sms_async_result(
 
             if len(captured_rows) < MAX_RESPONSE_TABLE_ROWS:
                 text_preview = texts[idx].replace("\n", " ").strip()
-                if len(text_preview) > 180:
-                    text_preview = text_preview[:177] + "..."
 
                 captured_rows.append(
                     {
@@ -2368,8 +2364,6 @@ def _build_sms_async_result(
 
             if len(captured_rows) < MAX_RESPONSE_TABLE_ROWS:
                 text_preview = texts[idx].replace("\n", " ").strip()
-                if len(text_preview) > 180:
-                    text_preview = text_preview[:177] + "..."
 
                 captured_rows.append(
                     {
