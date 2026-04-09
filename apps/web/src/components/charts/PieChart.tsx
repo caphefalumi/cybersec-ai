@@ -1,7 +1,64 @@
 import { Pie } from "react-chartjs-2";
-import { Chart as ChartJS, ArcElement, Tooltip, Legend } from "chart.js";
+import {
+  Chart as ChartJS,
+  ArcElement,
+  Tooltip,
+  Legend,
+  Title,
+  type Plugin,
+  type ChartOptions,
+} from "chart.js";
 
-ChartJS.register(ArcElement, Tooltip, Legend);
+ChartJS.register(ArcElement, Tooltip, Legend, Title);
+
+const percentageLabelsPlugin: Plugin<"pie"> = {
+  id: "percentageLabels",
+  afterDatasetsDraw(chart) {
+    const dataset = chart.data.datasets[0];
+    if (!dataset) {
+      return;
+    }
+
+    const values = (dataset.data as number[]) || [];
+    const total = values.reduce((sum, value) => sum + Number(value || 0), 0);
+    if (total <= 0) {
+      return;
+    }
+
+    const meta = chart.getDatasetMeta(0);
+    const { ctx } = chart;
+
+    ctx.save();
+    ctx.font = "700 16px 'Segoe UI', sans-serif";
+    ctx.fillStyle = "#FFFFFF";
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.65)";
+    ctx.lineWidth = 3;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    meta.data.forEach((slice, index) => {
+      const value = Number(values[index] || 0);
+      if (value <= 0 || !chart.getDataVisibility(index)) {
+        return;
+      }
+
+      const percentage = `${((value / total) * 100).toFixed(1)}%`;
+      const props = slice.getProps(
+        ["x", "y", "startAngle", "endAngle", "innerRadius", "outerRadius"],
+        true,
+      );
+      const angle = (props.startAngle + props.endAngle) / 2;
+      const radius = props.innerRadius + (props.outerRadius - props.innerRadius) * 0.65;
+      const x = props.x + Math.cos(angle) * radius;
+      const y = props.y + Math.sin(angle) * radius;
+
+      ctx.strokeText(percentage, x, y);
+      ctx.fillText(percentage, x, y);
+    });
+
+    ctx.restore();
+  },
+};
 
 interface ChartData {
   labels: string[];
@@ -22,30 +79,13 @@ function PieChart({ data, title = "Prediction Breakdown" }: { data: ChartData; t
     ],
   };
 
-  const options = {
+  const options: ChartOptions<"pie"> = {
     responsive: true,
     maintainAspectRatio: false,
     plugins: {
       legend: {
         display: true,
         position: "bottom",
-        onClick: (
-          e: MouseEvent,
-          legendItem: { index: number },
-          legend: {
-            chart: {
-              getDatasetMeta: (index: number) => { data: { hidden: boolean }[] };
-              update: () => void;
-            };
-          },
-        ) => {
-          const index = legendItem.index;
-          const chart = legend.chart;
-          const meta = chart.getDatasetMeta(0);
-
-          meta.data[index].hidden = !meta.data[index].hidden;
-          chart.update();
-        },
       },
       title: {
         display: true,
@@ -75,7 +115,7 @@ function PieChart({ data, title = "Prediction Breakdown" }: { data: ChartData; t
 
   return (
     <div className="w-full h-64 md:h-80">
-      <Pie data={chartData} options={options} />
+      <Pie data={chartData} options={options} plugins={[percentageLabelsPlugin]} />
     </div>
   );
 }

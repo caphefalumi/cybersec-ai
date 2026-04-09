@@ -6,6 +6,7 @@ import LoadingSpinner from "../components/LoadingSpinner";
 type HistoryRow = {
   id: string;
   input_type: "url" | "text" | "csv" | string;
+  input_value?: string;
   model_used?: string;
   timestamp?: string;
   created_at?: string;

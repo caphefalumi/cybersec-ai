@@ -21,7 +21,7 @@ export default function SuccessMessage({
       role="status"
       aria-live="polite"
     >
-      <CheckCircleIcon className="w-5 h-5 text-success flex-shrink-0 mt-0.5" aria-hidden="true" />
+      <CheckCircleIcon className="w-5 h-5 text-success shrink-0 mt-0.5" aria-hidden="true" />
       <div className="flex-1 min-w-0">
         <p className="text-sm text-success font-medium">{message}</p>
         {description && <p className="text-sm text-text-muted mt-1">{description}</p>}

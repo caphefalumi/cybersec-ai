@@ -5,6 +5,7 @@ import ErrorMessage from "../components/ErrorMessage";
 import SuccessMessage from "../components/SuccessMessage";
 import LoadingSpinner from "../components/LoadingSpinner";
 import BarChart from "../components/charts/BarChart";
+import PieChart from "../components/charts/PieChart";
 import ExportButton from "../components/ExportButton";
 import {
   getUploadJobResult,
@@ -291,6 +292,17 @@ function UploadPage() {
     return "URL";
   }, [normalizedTaskType]);
 
+  const distributionBaseTitle = useMemo(() => {
+    const rawModelName = result?.model_type || "Model";
+    const normalizedModelName = rawModelName
+      .replace(/_/g, " ")
+      .replace(/\b\w/g, (char) => char.toUpperCase());
+    return `${normalizedModelName} Prediction Distribution`;
+  }, [result?.model_type]);
+
+  const pieDistributionChartTitle = `${distributionBaseTitle} Pie Chart`;
+  const barDistributionChartTitle = `${distributionBaseTitle} Bar Chart`;
+
   const formatDisplayUrl = (url: string): string => {
     if (!isUrlTask || !showDomainOnly) {
       return url;
@@ -492,14 +504,22 @@ function UploadPage() {
                   ))}
 
                 {activeTab === "distribution" && result.bar_chart && (
-                  <div>
-                    <h2 className="text-xl font-bold text-text mb-4">Prediction Distribution</h2>
+                  <div className="space-y-8">
+                    <h2 className="text-xl font-bold text-text mb-4">{distributionBaseTitle}</h2>
+                    <PieChart
+                      data={{
+                        labels: result.bar_chart.labels,
+                        values: result.bar_chart.values,
+                      }}
+                      title={pieDistributionChartTitle}
+                    />
+
                     <BarChart
                       data={{
                         labels: result.bar_chart.labels,
                         values: result.bar_chart.values,
                       }}
-                      title="Prediction Distribution"
+                      title={barDistributionChartTitle}
                     />
                   </div>
                 )}

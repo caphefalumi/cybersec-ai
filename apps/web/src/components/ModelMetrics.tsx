@@ -19,20 +19,26 @@ function ModelMetrics({ metrics }: ModelMetricsProps) {
   if (!metrics) return null;
 
   const hiddenMetricKeys = new Set(["model_name", "version", "training_date"]);
-  const primaryMetricOrder = ["accuracy", "precision", "recall", "f1_score"];
+  const primaryMetricOrder = ["accuracy", "precision", "recall", "f1_score", "auc_score"];
 
   const metricEntries = Object.entries(metrics).filter(([key, value]) => {
     if (hiddenMetricKeys.has(key)) return false;
     return typeof value === "number";
   }) as Array<[string, number]>;
 
-  const aucEntry = metricEntries.find(([key]) => key === "auc_score") ?? null;
-  const nonAucEntries = [
+  const orderedMetricEntries = [
     ...primaryMetricOrder
       .map((key) => metricEntries.find(([entryKey]) => entryKey === key))
       .filter((entry): entry is [string, number] => Boolean(entry)),
-    ...metricEntries.filter(([key]) => key !== "auc_score" && !primaryMetricOrder.includes(key)),
+    ...metricEntries.filter(([key]) => !primaryMetricOrder.includes(key)),
   ];
+
+  const metricsGridClass =
+    orderedMetricEntries.length === 5
+      ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 mb-6"
+      : orderedMetricEntries.length === 4
+        ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6"
+        : "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-6";
 
   const metricDefs: Record<string, string> = {
     accuracy: "Percentage of correct predictions",
@@ -73,14 +79,19 @@ function ModelMetrics({ metrics }: ModelMetricsProps) {
         </div>
       )}
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        {Object.entries(metrics).map(([key, value]) => {
-          if (["model_name", "version", "training_date"].includes(key)) return null;
-          if (typeof value !== "number") return null;
+      <div className={metricsGridClass}>
+        {orderedMetricEntries.map(([key, value], index) => {
+          const layoutClass =
+            orderedMetricEntries.length === 5
+              ? index < 3
+                ? "lg:col-span-2"
+                : "lg:col-span-3"
+              : "";
+
           return (
             <div
               key={key}
-              className="p-4 bg-background rounded-xl border border-sky-100 text-center"
+              className={`p-4 bg-background rounded-xl border border-sky-100 text-center ${layoutClass}`}
             >
               <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-2">
                 {key.replace("_", " ")}
@@ -101,32 +112,6 @@ function ModelMetrics({ metrics }: ModelMetricsProps) {
           );
         })}
       </div>
-
-      {aucEntry && (
-        <div className="mb-6 p-5 bg-background rounded-xl border border-sky-100">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-1">
-                {aucEntry[0].replace("_", " ")}
-              </p>
-              <p className={`text-3xl font-bold ${getMetricColor(aucEntry[1])}`}>
-                {(aucEntry[1] * 100).toFixed(1)}%
-              </p>
-              <p className="text-xs text-text-muted mt-2" title={metricDefs[aucEntry[0]]}>
-                {metricDefs[aucEntry[0]] || "No description available"}
-              </p>
-            </div>
-            <div className="flex-1">
-              <div className="h-3 bg-sky-100 rounded-full overflow-hidden">
-                <div
-                  className={`h-full rounded-full ${getBarColor(aucEntry[1])}`}
-                  style={{ width: `${aucEntry[1] * 100}%` }}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {(metrics.model_name || metrics.version || metrics.training_date) && (
         <div className="border-t border-sky-100 pt-4">
