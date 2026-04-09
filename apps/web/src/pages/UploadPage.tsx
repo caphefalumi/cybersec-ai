@@ -1034,22 +1034,22 @@ function UploadPage() {
                               </h3>
 
                               <div className="overflow-x-auto rounded-xl border-2 border-black">
-                                <table className="w-full min-w-[760px] table-fixed text-sm border-2 border-black rounded-xl overflow-hidden border-collapse">
+                                <table className="w-full min-w-[190px] table-fixed text-sm border-2 border-black rounded-xl overflow-hidden border-collapse">
                                   <thead className="bg-background">
                                     <tr>
-                                      <th className="w-[30%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
+                                      <th className="w-[40%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                         {firstColumnLabel}
                                       </th>
-                                      <th className="w-[17%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
+                                      <th className="w-[16%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                         Predict
                                       </th>
-                                      <th className="w-[17%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
+                                      <th className="w-[16%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                         Actual
                                       </th>
-                                      <th className="w-[18%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
+                                      <th className="w-[12%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                         Correct
                                       </th>
-                                      <th className="w-[18%] px-4 py-3 text-left font-semibold text-text whitespace-nowrap border-2 border-black">
+                                      <th className="w-[16%] px-4 py-3 text-left font-semibold text-text whitespace-nowrap border-2 border-black">
                                         Confidence
                                       </th>
                                     </tr>
@@ -1066,17 +1066,17 @@ function UploadPage() {
                                         >
                                           {formatDisplayUrl(row.URL)}
                                         </td>
-                                        <td className="px-4 py-3 text-text border-2 border-black">
+                                        <td className="text-center py-3 text-text border-2 border-black">
                                           <span className={getPredictionBadgeClass(row.Predict)}>
                                             {row.Predict}
                                           </span>
                                         </td>
-                                        <td className="px-4 py-3 text-text border-2 border-black">
+                                        <td className="text-center py-3 text-text border-2 border-black">
                                           <span className={getPredictionBadgeClass(row.Actual)}>
                                             {row.Actual}
                                           </span>
                                         </td>
-                                        <td className="px-4 py-3 text-text border-2 border-black">
+                                        <td className="text-center py-3 text-text border-2 border-black">
                                           <span
                                             className={getCorrectnessBadgeClass(
                                               row.Actual === "Unknown" ? null : row.is_correct,
@@ -1089,7 +1089,7 @@ function UploadPage() {
                                                 : "No"}
                                           </span>
                                         </td>
-                                        <td className="px-4 py-3 text-text whitespace-nowrap border-2 border-black">
+                                        <td className="text-center py-3 text-text whitespace-nowrap border-2 border-black">
                                           {(row.confidence_score * 100).toFixed(2)}%
                                         </td>
                                       </tr>
@@ -1168,22 +1168,22 @@ function UploadPage() {
                         </div>
 
                         <div className="overflow-x-auto rounded-xl border-2 border-black">
-                          <table className="w-full min-w-[760px] table-fixed text-sm border-2 border-black rounded-xl overflow-hidden border-collapse">
+                          <table className="w-full min-w-[190px] table-fixed text-sm border-2 border-black rounded-xl overflow-hidden border-collapse">
                             <thead className="bg-background">
                               <tr>
-                                <th className="w-[30%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
+                                <th className="w-[40%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                   {firstColumnLabel}
                                 </th>
-                                <th className="w-[17%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
+                                <th className="w-[16%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                   Predict
                                 </th>
-                                <th className="w-[17%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
+                                <th className="w-[16%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                   Actual
                                 </th>
-                                <th className="w-[18%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
+                                <th className="w-[12%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
                                   Correct
                                 </th>
-                                <th className="w-[18%] px-4 py-3 text-left font-semibold text-text whitespace-nowrap border-2 border-black">
+                                <th className="w-[16%] px-4 py-3 text-left font-semibold text-text whitespace-nowrap border-2 border-black">
                                   Confidence
                                 </th>
                               </tr>
@@ -1195,22 +1195,22 @@ function UploadPage() {
                                   className="border-t border-sky-100"
                                 >
                                   <td
-                                    className={`px-4 py-3 text-text align-top border-2 border-black ${showAllFrameText ? "whitespace-normal break-all" : "truncate"}`}
+                                    className={`text-center py-3 text-text align-top border-2 border-black ${showAllFrameText ? "whitespace-normal break-all" : "truncate"}`}
                                     title={formatDisplayUrl(row.URL)}
                                   >
                                     {formatDisplayUrl(row.URL)}
                                   </td>
-                                  <td className="px-4 py-3 text-text border-2 border-black">
+                                  <td className="text-center py-3 text-text border-2 border-black">
                                     <span className={getPredictionBadgeClass(row.Predict)}>
                                       {row.Predict}
                                     </span>
                                   </td>
-                                  <td className="px-4 py-3 text-text border-2 border-black">
+                                  <td className="text-center py-3 text-text border-2 border-black">
                                     <span className={getPredictionBadgeClass(row.Actual)}>
                                       {row.Actual}
                                     </span>
                                   </td>
-                                  <td className="px-4 py-3 text-text border-2 border-black">
+                                  <td className="text-center py-3 text-text border-2 border-black">
                                     <span
                                       className={getCorrectnessBadgeClass(
                                         row.Actual === "Unknown" ? null : row.is_correct,
@@ -1223,7 +1223,7 @@ function UploadPage() {
                                           : "No"}
                                     </span>
                                   </td>
-                                  <td className="px-4 py-3 text-text whitespace-nowrap border-2 border-black">
+                                  <td className="text-center py-3 text-text whitespace-nowrap border-2 border-black">
                                     {(row.confidence_score * 100).toFixed(2)}%
                                   </td>
                                 </tr>
