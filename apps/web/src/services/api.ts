@@ -59,9 +59,9 @@ function handleResponseError(
     }
     throw new Error(
       error.response.data?.error ||
-      error.response.data?.detail ||
-      error.response.data?.message ||
-      "An error occurred",
+        error.response.data?.detail ||
+        error.response.data?.message ||
+        "An error occurred",
     );
   } else if (error.request) {
     throw new Error("No response from server. Please check your connection.");

@@ -27,7 +27,13 @@ interface MultiModelMetricsChartProps {
   title?: string;
 }
 
-const METRIC_KEYS: Array<keyof Metrics> = ["accuracy", "precision", "recall", "f1_score", "auc_score"];
+const METRIC_KEYS: Array<keyof Metrics> = [
+  "accuracy",
+  "precision",
+  "recall",
+  "f1_score",
+  "auc_score",
+];
 const METRIC_LABELS = ["Accuracy", "Precision", "Recall", "F1 Score", "AUC"];
 const DATASET_COLORS = [
   { bg: "rgba(14, 116, 144, 0.75)", border: "#0E7490" },

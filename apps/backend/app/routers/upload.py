@@ -1,4 +1,4 @@
-﻿import contextlib
+import contextlib
 import csv
 import logging
 import os
@@ -2504,8 +2504,7 @@ def _build_multi_model_async_result(
     if failed_models:
         failed_model_names = ", ".join(item["model_type"] for item in failed_models)
         payload["message"] = (
-            f"Completed {len(model_results)} model(s). "
-            f"{len(failed_models)} model(s) failed: {failed_model_names}."
+            f"Completed {len(model_results)} model(s). {len(failed_models)} model(s) failed: {failed_model_names}."
         )
 
     return payload

@@ -396,10 +396,7 @@ function UploadPage() {
     result?.data_shape?.rows ??
     result?.prediction_frame_total_rows ??
     (isMultiModelResult
-      ? Math.max(
-          ...modelResultEntries.map(([, modelResult]) => modelResult.rows_predicted || 0),
-          0,
-        )
+      ? Math.max(...modelResultEntries.map(([, modelResult]) => modelResult.rows_predicted || 0), 0)
       : 0);
 
   return (
@@ -463,7 +460,9 @@ function UploadPage() {
 
                 {typeof jobStatus?.models_total === "number" && jobStatus.models_total > 0 && (
                   <div className="mt-3 p-3 rounded-lg bg-background border border-sky-100">
-                    <p className="text-xs text-text-muted uppercase tracking-wide">Model Progress</p>
+                    <p className="text-xs text-text-muted uppercase tracking-wide">
+                      Model Progress
+                    </p>
                     <p className="text-sm font-semibold text-text mt-1">
                       {jobStatus.models_completed || 0} / {jobStatus.models_total}
                       {jobStatus.current_model_type
@@ -659,7 +658,9 @@ function UploadPage() {
                   ) : (
                     result.bar_chart && (
                       <div className="space-y-8">
-                        <h2 className="text-xl font-bold text-text mb-4">{distributionBaseTitle}</h2>
+                        <h2 className="text-xl font-bold text-text mb-4">
+                          {distributionBaseTitle}
+                        </h2>
                         <PieChart
                           data={{
                             labels: result.bar_chart.labels,
@@ -697,7 +698,9 @@ function UploadPage() {
                                     <th className="px-4 py-3 text-left font-semibold text-text">
                                       Legitimate
                                     </th>
-                                    <th className="px-4 py-3 text-left font-semibold text-text">Fraud</th>
+                                    <th className="px-4 py-3 text-left font-semibold text-text">
+                                      Fraud
+                                    </th>
                                   </tr>
                                 </thead>
                                 <tbody>
@@ -860,7 +863,10 @@ function UploadPage() {
                           const previewRows = rows.slice(0, MULTI_MODEL_FRAME_PREVIEW_ROWS);
 
                           return (
-                            <div key={modelType} className="rounded-xl border border-sky-100 bg-background p-4">
+                            <div
+                              key={modelType}
+                              className="rounded-xl border border-sky-100 bg-background p-4"
+                            >
                               <h3 className="text-lg font-bold text-text mb-3">
                                 {formatModelLabel(modelType)} Prediction Frame
                               </h3>
@@ -888,7 +894,10 @@ function UploadPage() {
                                   </thead>
                                   <tbody>
                                     {previewRows.map((row, idx) => (
-                                      <tr key={`${modelType}-${row.URL}-${idx}`} className="border-t border-sky-100">
+                                      <tr
+                                        key={`${modelType}-${row.URL}-${idx}`}
+                                        className="border-t border-sky-100"
+                                      >
                                         <td
                                           className="px-4 py-3 text-text max-w-72 truncate"
                                           title={formatDisplayUrl(row.URL)}
@@ -1007,7 +1016,11 @@ function UploadPage() {
                                   <td className="px-4 py-3 text-text">{row.Predict}</td>
                                   <td className="px-4 py-3 text-text">{row.Actual}</td>
                                   <td className="px-4 py-3 text-text">
-                                    {row.Actual === "Unknown" ? "N/A" : row.is_correct ? "Yes" : "No"}
+                                    {row.Actual === "Unknown"
+                                      ? "N/A"
+                                      : row.is_correct
+                                        ? "Yes"
+                                        : "No"}
                                   </td>
                                   <td className="px-4 py-3 text-text">
                                     {(row.confidence_score * 100).toFixed(2)}%
@@ -1054,7 +1067,9 @@ function UploadPage() {
                             <button
                               type="button"
                               onClick={() =>
-                                setPredictionPage((page) => Math.min(predictionTotalPages, page + 1))
+                                setPredictionPage((page) =>
+                                  Math.min(predictionTotalPages, page + 1),
+                                )
                               }
                               disabled={predictionPage >= predictionTotalPages}
                               className="px-3 py-1.5 text-sm rounded-lg border border-sky-200 disabled:opacity-50 disabled:cursor-not-allowed hover:border-primary/50"
@@ -1066,8 +1081,8 @@ function UploadPage() {
 
                         {result.prediction_frame_truncated && (
                           <p className="text-xs text-text-muted mt-3">
-                            Backend returned a truncated table: {result.prediction_frame.length} rows
-                            out of{" "}
+                            Backend returned a truncated table: {result.prediction_frame.length}{" "}
+                            rows out of{" "}
                             {result.prediction_frame_total_rows || result.prediction_frame.length}{" "}
                             total rows.
                           </p>
