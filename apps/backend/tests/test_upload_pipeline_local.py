@@ -376,3 +376,69 @@ def test_csv_upload_phishing_sms_rejects_unsupported_model_type() -> None:
     assert payload["error"] == "Invalid model_type for selected task_type"
     assert payload["task_type"] == "phishing_sms"
     assert set(payload["allowed_model_types"]) == {"distilbert", "electra_small_discriminator", "tinybert"}
+
+
+def test_csv_upload_async_credit_card_multi_model_pipeline_local() -> None:
+    client = TestClient(app)
+
+    csv_content = "\n".join(
+        [
+            "id,amount,label",
+            "1,10.5,0",
+            "2,33.2,1",
+            "3,0.5,0",
+            "4,50.1,1",
+        ]
+    )
+    files = {
+        "file": ("credit-card-multi-model.csv", BytesIO(csv_content.encode("utf-8")), "text/csv")
+    }
+    data = {
+        "task_type": "credit_card",
+        "model_types": "xgboost,knn",
+        "rows_to_predict": "all",
+    }
+
+    upload_response = client.post("/api/upload", data=data, files=files)
+    assert upload_response.status_code == 202
+
+    payload = upload_response.json()
+    assert payload["status"] == "queued"
+    assert payload["job_id"]
+    assert set(payload["model_types"]) == {"xgboost", "knn"}
+
+    job_id = payload["job_id"]
+
+    status_payload = None
+    for _ in range(40):
+        status_response = client.get(f"/api/upload/jobs/{job_id}")
+        assert status_response.status_code == 200
+        status_payload = status_response.json()
+
+        if status_payload["status"] in {"completed", "failed"}:
+            break
+        time.sleep(0.1)
+
+    assert status_payload is not None
+    assert status_payload["status"] == "completed", status_payload
+
+    result_response = client.get(f"/api/upload/jobs/{job_id}/result")
+    assert result_response.status_code == 200
+
+    result_payload = result_response.json()
+    assert result_payload["status"] == "success"
+    assert result_payload["mode"] == "multi_model_prediction"
+    assert result_payload["task_type"] == "credit_card"
+    assert set(result_payload["model_types"]) == {"xgboost", "knn"}
+
+    model_results = result_payload["model_results"]
+    assert set(model_results.keys()) == {"xgboost", "knn"}
+
+    for model_type in ["xgboost", "knn"]:
+        model_result = model_results[model_type]
+        assert model_result["status"] == "success"
+        assert model_result["mode"] == "task_specific_prediction"
+        assert model_result["task_type"] == "credit_card"
+        assert model_result["rows_available"] == 4
+        assert model_result["rows_predicted"] == 4
+        assert "prediction_frame" in model_result

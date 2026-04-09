@@ -75,13 +75,24 @@ workerApi.interceptors.response.use((r: AxiosResponse) => r, handleResponseError
 export const uploadCSV = async (
   file: File,
   taskType: string,
-  modelType: string,
+  modelTypes: string[] | string,
   rowsToPredict: "5000" | "10000" | "100000" | "all" = "all",
 ): Promise<UploadResponse> => {
+  const normalizedModelTypes = Array.isArray(modelTypes)
+    ? modelTypes.filter((modelType) => modelType.trim().length > 0)
+    : [modelTypes].filter((modelType) => modelType.trim().length > 0);
+
+  if (normalizedModelTypes.length === 0) {
+    throw new Error("Please select at least one model type.");
+  }
+
   const formData = new FormData();
   formData.append("file", file);
   formData.append("task_type", taskType);
-  formData.append("model_type", modelType);
+  formData.append("model_type", normalizedModelTypes[0]);
+  normalizedModelTypes.forEach((modelType) => {
+    formData.append("model_types", modelType);
+  });
   formData.append("rows_to_predict", rowsToPredict);
 
   const response = await api.post("/api/upload", formData, {
@@ -98,6 +109,7 @@ export interface UploadJobStatusResponse {
   filename?: string;
   task_type?: string;
   model_type?: string;
+  model_types?: string[];
   rows_to_predict_requested?: "5000" | "10000" | "100000" | "all";
   progress?: {
     rows_total?: number | null;
@@ -106,6 +118,9 @@ export interface UploadJobStatusResponse {
     batches_total?: number | null;
     batches_processed?: number;
   };
+  current_model_type?: string;
+  models_completed?: number;
+  models_total?: number;
   error?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -126,21 +141,31 @@ export const getUploadJobResult = async (jobId: string): Promise<UploadResponse>
   });
   const data: UploadResponse = response.data;
 
+  const modelResults = data.model_results ? Object.values(data.model_results) : [];
+  const firstMetrics = data.metrics || modelResults.find((result) => result.metrics)?.metrics;
+  const firstPredictionFrameRows =
+    data.prediction_frame_total_rows ||
+    modelResults.find((result) => typeof result.prediction_frame_total_rows === "number")
+      ?.prediction_frame_total_rows ||
+    0;
+  const modelUsedLabel = data.model_types?.join(", ") || data.model_type || "unknown";
+
   try {
     const id = crypto.randomUUID();
     await workerApi.post("/api/predictions", {
       id,
       timestamp: new Date().toISOString(),
       input_type: "csv",
-      model_used: data.model_type || "unknown",
+      model_used: modelUsedLabel,
       result_summary: {
-        total_rows: data.prediction_frame_total_rows || 0,
-        accuracy: data.metrics?.accuracy,
-        f1_score: data.metrics?.f1_score,
+        total_rows: firstPredictionFrameRows,
+        accuracy: firstMetrics?.accuracy,
+        f1_score: firstMetrics?.f1_score,
       },
       metadata: {
         filename: data.filename,
         task_type: data.task_type,
+        model_types: data.model_types,
       },
       confidence_avg: null,
     });

@@ -14,6 +14,7 @@ export interface PredictionResult {
   is_phishing: boolean;
   confidence: number;
   model_type: string;
+  model_used?: string;
   elapsed_time?: number;
   risk_level?: "low" | "medium" | "high";
   risk_indicators?: Record<string, unknown>;
@@ -38,11 +39,12 @@ export interface UploadResponse {
     batches_total?: number | null;
     batches_processed?: number;
   };
-  mode?: "mock_upload" | "task_specific_prediction";
+  mode?: "mock_upload" | "task_specific_prediction" | "multi_model_prediction";
   message?: string;
   filename?: string;
   task_type?: string;
   model_type?: string;
+  model_types?: string[];
   model_used?: string;
   label_column_used?: string | null;
   labeled_rows?: number;
@@ -84,6 +86,62 @@ export interface UploadResponse {
     labels: ["Legitimate", "Fraud"];
     values: number[];
   };
+  model_results?: Record<
+    string,
+    {
+      status?: string;
+      mode?: "mock_upload" | "task_specific_prediction";
+      message?: string;
+      filename?: string;
+      task_type?: string;
+      model_type?: string;
+      model_used?: string;
+      label_column_used?: string | null;
+      labeled_rows?: number;
+      rows_to_predict_requested?: "5000" | "10000" | "100000" | "all";
+      rows_predicted?: number;
+      rows_available?: number;
+      data_shape?: {
+        rows: number;
+        columns: number;
+      };
+      column_names?: string[];
+      prediction_frame?: Array<{
+        URL: string;
+        Predict: "Legitimate" | "Fraud";
+        Actual: "Legitimate" | "Fraud" | "Unknown";
+        is_correct: boolean;
+        confidence_score: number;
+      }>;
+      prediction_frame_total_rows?: number;
+      prediction_frame_truncated?: boolean;
+      metrics?: {
+        accuracy: number;
+        precision: number;
+        recall: number;
+        f1_score: number;
+        auc_score: number | null;
+      };
+      confusion_matrix?: {
+        labels: ["Legitimate", "Fraud"];
+        matrix: number[][];
+        tn: number;
+        fp: number;
+        fn: number;
+        tp: number;
+      };
+      filter_counts?: {
+        all: number;
+        correct: number;
+        incorrect: number;
+      };
+      bar_chart?: {
+        labels: ["Legitimate", "Fraud"];
+        values: number[];
+      };
+    }
+  >;
+  failed_models?: Array<{ model_type: string; error: string }>;
   predictions?: PredictionResult[];
   total?: number;
 }

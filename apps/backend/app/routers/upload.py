@@ -1,4 +1,4 @@
-import contextlib
+﻿import contextlib
 import csv
 import logging
 import os
@@ -800,6 +800,24 @@ def _parse_rows_to_predict(value: str | None) -> tuple[str, int | None]:
     return normalized, ROWS_TO_PREDICT_OPTIONS[normalized]
 
 
+def _parse_requested_model_types(model_type_raw: str | None, model_types_raw: list[Any]) -> list[str]:
+    parsed: list[str] = []
+
+    for raw in model_types_raw:
+        if raw is None:
+            continue
+        for token in str(raw).split(","):
+            normalized = token.strip().lower()
+            if normalized and normalized not in parsed:
+                parsed.append(normalized)
+
+    if parsed:
+        return parsed
+
+    normalized_model_type = (model_type_raw or "").strip().lower()
+    return [normalized_model_type] if normalized_model_type else []
+
+
 def _estimate_upload_size_bytes(upload_file) -> int | None:
     known_size = getattr(upload_file, "size", None)
     if isinstance(known_size, int):
@@ -839,6 +857,7 @@ def _create_job(
     filename: str,
     task_type: str,
     model_type: str,
+    model_types: list[str],
     file_size_bytes: int | None,
     rows_to_predict_requested: str,
     rows_to_predict_limit: int | None,
@@ -855,6 +874,7 @@ def _create_job(
             "filename": filename,
             "task_type": task_type,
             "model_type": model_type,
+            "model_types": model_types,
             "file_size_bytes": file_size_bytes,
             "rows_to_predict_requested": rows_to_predict_requested,
             "rows_to_predict_limit": rows_to_predict_limit,
@@ -2377,91 +2397,213 @@ def _build_sms_async_result(
     }
 
 
-def _process_upload_job(
+def _build_single_model_async_result(
+    file_path: Path,
     job_id: str,
-    file_path_str: str,
     filename: str,
     task_type: str,
     model_type: str,
     rows_to_predict_requested: str,
     rows_to_predict_limit: int | None,
+) -> dict[str, Any]:
+    if task_type == "credit_card" and model_type in {"knn", "xgboost"}:
+        return _build_credit_card_async_result(
+            file_path=file_path,
+            job_id=job_id,
+            filename=filename,
+            task_type=task_type,
+            model_type=model_type,
+            rows_to_predict_requested=rows_to_predict_requested,
+            rows_to_predict_limit=rows_to_predict_limit,
+        )
+
+    if task_type == "phishing_email" and model_type in {"random_forest", "tfidf", "distilbert"}:
+        return _build_email_async_result(
+            file_path=file_path,
+            job_id=job_id,
+            filename=filename,
+            task_type=task_type,
+            model_type=model_type,
+            rows_to_predict_requested=rows_to_predict_requested,
+            rows_to_predict_limit=rows_to_predict_limit,
+        )
+
+    if task_type == "phishing_sms" and model_type in {"electra_small_discriminator", "tinybert", "distilbert"}:
+        return _build_sms_async_result(
+            file_path=file_path,
+            job_id=job_id,
+            filename=filename,
+            task_type=task_type,
+            model_type=model_type,
+            rows_to_predict_requested=rows_to_predict_requested,
+            rows_to_predict_limit=rows_to_predict_limit,
+        )
+
+    if task_type == "phishing_url" and model_type == "distilbert":
+        return _build_url_distilbert_async_result(
+            file_path=file_path,
+            job_id=job_id,
+            filename=filename,
+            task_type=task_type,
+            model_type=model_type,
+            rows_to_predict_requested=rows_to_predict_requested,
+            rows_to_predict_limit=rows_to_predict_limit,
+        )
+
+    if task_type == "phishing_url" and model_type in {"random_forest", "xgboost"}:
+        return _build_url_tree_models_async_result(
+            file_path=file_path,
+            job_id=job_id,
+            filename=filename,
+            task_type=task_type,
+            model_type=model_type,
+            rows_to_predict_requested=rows_to_predict_requested,
+            rows_to_predict_limit=rows_to_predict_limit,
+        )
+
+    return _build_mock_async_result(
+        file_path=file_path,
+        filename=filename,
+        task_type=task_type,
+        model_type=model_type,
+        rows_to_predict_requested=rows_to_predict_requested,
+        rows_to_predict_limit=rows_to_predict_limit,
+    )
+
+
+def _build_multi_model_async_result(
+    filename: str,
+    task_type: str,
+    model_types: list[str],
+    rows_to_predict_requested: str,
+    rows_to_predict_limit: int | None,
+    model_results: dict[str, dict[str, Any]],
+    failed_models: list[dict[str, str]],
+) -> dict[str, Any]:
+    representative_result = next(iter(model_results.values()), {})
+    rows_available = max((int(result.get("rows_available", 0)) for result in model_results.values()), default=0)
+    rows_predicted = max((int(result.get("rows_predicted", 0)) for result in model_results.values()), default=0)
+
+    payload: dict[str, Any] = {
+        "status": "success",
+        "mode": "multi_model_prediction",
+        "filename": filename,
+        "task_type": task_type,
+        "model_type": model_types[0] if model_types else None,
+        "model_types": model_types,
+        "rows_to_predict_requested": rows_to_predict_requested,
+        "rows_to_predict_limit": rows_to_predict_limit,
+        "rows_predicted": rows_predicted,
+        "rows_available": rows_available,
+        "data_shape": representative_result.get("data_shape"),
+        "column_names": representative_result.get("column_names"),
+        "model_results": model_results,
+        "failed_models": failed_models,
+    }
+
+    if failed_models:
+        failed_model_names = ", ".join(item["model_type"] for item in failed_models)
+        payload["message"] = (
+            f"Completed {len(model_results)} model(s). "
+            f"{len(failed_models)} model(s) failed: {failed_model_names}."
+        )
+
+    return payload
+
+
+def _process_upload_job(
+    job_id: str,
+    file_path_str: str,
+    filename: str,
+    task_type: str,
+    model_types: list[str],
+    rows_to_predict_requested: str,
+    rows_to_predict_limit: int | None,
 ) -> None:
     file_path = Path(file_path_str)
+    primary_model_type = model_types[0] if model_types else ""
     logger.info(
-        "Background task started | job_id=%s | task_type=%s | model_type=%s",
+        "Background task started | job_id=%s | task_type=%s | model_types=%s",
         job_id,
         task_type,
-        model_type,
+        model_types,
     )
-    _update_job(job_id, status="processing", started_at=_utc_now_iso())
+    _update_job(
+        job_id,
+        status="processing",
+        started_at=_utc_now_iso(),
+        model_type=primary_model_type,
+        model_types=model_types,
+        models_total=len(model_types),
+        models_completed=0,
+    )
 
     try:
-        if task_type == "credit_card" and model_type in {"knn", "xgboost"}:
-            result_payload = _build_credit_card_async_result(
-                file_path=file_path,
-                job_id=job_id,
-                filename=filename,
-                task_type=task_type,
-                model_type=model_type,
-                rows_to_predict_requested=rows_to_predict_requested,
-                rows_to_predict_limit=rows_to_predict_limit,
-            )
-        elif task_type == "phishing_email" and model_type in {"random_forest", "tfidf", "distilbert"}:
-            result_payload = _build_email_async_result(
-                file_path=file_path,
-                job_id=job_id,
-                filename=filename,
-                task_type=task_type,
-                model_type=model_type,
-                rows_to_predict_requested=rows_to_predict_requested,
-                rows_to_predict_limit=rows_to_predict_limit,
-            )
-        elif task_type == "phishing_sms" and model_type in {"electra_small_discriminator", "tinybert", "distilbert"}:
-            result_payload = _build_sms_async_result(
-                file_path=file_path,
-                job_id=job_id,
-                filename=filename,
-                task_type=task_type,
-                model_type=model_type,
-                rows_to_predict_requested=rows_to_predict_requested,
-                rows_to_predict_limit=rows_to_predict_limit,
-            )
-        elif task_type == "phishing_url" and model_type == "distilbert":
-            result_payload = _build_url_distilbert_async_result(
-                file_path=file_path,
-                job_id=job_id,
-                filename=filename,
-                task_type=task_type,
-                model_type=model_type,
-                rows_to_predict_requested=rows_to_predict_requested,
-                rows_to_predict_limit=rows_to_predict_limit,
-            )
-        elif task_type == "phishing_url" and model_type in {"random_forest", "xgboost"}:
-            result_payload = _build_url_tree_models_async_result(
-                file_path=file_path,
-                job_id=job_id,
-                filename=filename,
-                task_type=task_type,
-                model_type=model_type,
-                rows_to_predict_requested=rows_to_predict_requested,
-                rows_to_predict_limit=rows_to_predict_limit,
-            )
-        else:
-            result_payload = _build_mock_async_result(
-                file_path=file_path,
-                filename=filename,
-                task_type=task_type,
-                model_type=model_type,
-                rows_to_predict_requested=rows_to_predict_requested,
-                rows_to_predict_limit=rows_to_predict_limit,
+        model_results: dict[str, dict[str, Any]] = {}
+        failed_models: list[dict[str, str]] = []
+
+        for index, model_type in enumerate(model_types, start=1):
+            _update_job(
+                job_id,
+                current_model_type=model_type,
+                models_completed=index - 1,
+                models_total=len(model_types),
             )
 
-        _update_job(job_id, status="completed", result=result_payload, completed_at=_utc_now_iso())
+            try:
+                model_result = _build_single_model_async_result(
+                    file_path=file_path,
+                    job_id=job_id,
+                    filename=filename,
+                    task_type=task_type,
+                    model_type=model_type,
+                    rows_to_predict_requested=rows_to_predict_requested,
+                    rows_to_predict_limit=rows_to_predict_limit,
+                )
+                model_results[model_type] = model_result
+                _update_job(
+                    job_id,
+                    models_completed=index,
+                    current_model_type=model_type,
+                )
+            except Exception as model_exc:
+                logger.exception(
+                    "Model execution failed | job_id=%s | task_type=%s | model_type=%s",
+                    job_id,
+                    task_type,
+                    model_type,
+                )
+                failed_models.append({"model_type": model_type, "error": str(model_exc)})
+
+        if not model_results:
+            raise RuntimeError("All selected models failed. " + "; ".join(item["error"] for item in failed_models))
+
+        if len(model_types) == 1 and not failed_models:
+            result_payload = model_results[primary_model_type]
+        else:
+            result_payload = _build_multi_model_async_result(
+                filename=filename,
+                task_type=task_type,
+                model_types=model_types,
+                rows_to_predict_requested=rows_to_predict_requested,
+                rows_to_predict_limit=rows_to_predict_limit,
+                model_results=model_results,
+                failed_models=failed_models,
+            )
+
+        _update_job(
+            job_id,
+            status="completed",
+            result=result_payload,
+            completed_at=_utc_now_iso(),
+            models_completed=len(model_results),
+            models_failed=len(failed_models),
+        )
         logger.info(
-            "Async upload job completed | job_id=%s | task_type=%s | model_type=%s",
+            "Async upload job completed | job_id=%s | task_type=%s | model_types=%s",
             job_id,
             task_type,
-            model_type,
+            model_types,
         )
     except Exception as exc:
         logger.exception("Async upload job failed | job_id=%s", job_id)
@@ -2487,7 +2629,9 @@ async def upload_csv(request: Request) -> JSONResponse:
             form = await request.form()
             file = form.get("file")
             task_type = str(form.get("task_type", "")).strip()
-            model_type = str(form.get("model_type", "")).strip()
+            model_type_raw = str(form.get("model_type", "")).strip()
+            model_types_raw = form.getlist("model_types") if hasattr(form, "getlist") else []
+            model_types = _parse_requested_model_types(model_type_raw, model_types_raw)
             rows_to_predict_raw = str(form.get("rows_to_predict", "all")).strip().lower()
         except Exception:
             return JSONResponse(status_code=400, content={"error": "Invalid form data"})
@@ -2511,15 +2655,17 @@ async def upload_csv(request: Request) -> JSONResponse:
                 },
             )
 
-        if not model_type:
-            return JSONResponse(status_code=422, content={"error": "Missing model_type"})
+        if not model_types:
+            return JSONResponse(status_code=422, content={"error": "Missing model_type or model_types"})
 
-        if model_type not in allowed_models:
+        invalid_model_types = [model for model in model_types if model not in allowed_models]
+        if invalid_model_types:
             return JSONResponse(
                 status_code=422,
                 content={
                     "error": "Invalid model_type for selected task_type",
                     "task_type": task_type,
+                    "invalid_model_types": invalid_model_types,
                     "allowed_model_types": sorted(allowed_models),
                 },
             )
@@ -2534,10 +2680,6 @@ async def upload_csv(request: Request) -> JSONResponse:
                     "allowed_rows_to_predict": list(ROWS_TO_PREDICT_OPTIONS.keys()),
                 },
             )
-
-        if model_type != "distilbert":
-            rows_to_predict_requested = "all"
-            rows_to_predict_limit = None
 
         upload_size_bytes = _estimate_upload_size_bytes(file)
         if upload_size_bytes is not None and upload_size_bytes > MAX_UPLOAD_SIZE_BYTES:
@@ -2576,7 +2718,8 @@ async def upload_csv(request: Request) -> JSONResponse:
             job_id=job_id,
             filename=str(file.filename),
             task_type=task_type,
-            model_type=model_type,
+            model_type=model_types[0],
+            model_types=model_types,
             file_size_bytes=upload_size_bytes,
             rows_to_predict_requested=rows_to_predict_requested,
             rows_to_predict_limit=rows_to_predict_limit,
@@ -2590,7 +2733,7 @@ async def upload_csv(request: Request) -> JSONResponse:
                 str(temp_file_path),
                 str(file.filename),
                 task_type,
-                model_type,
+                model_types,
                 rows_to_predict_requested,
                 rows_to_predict_limit,
             ),
@@ -2610,7 +2753,8 @@ async def upload_csv(request: Request) -> JSONResponse:
                 "job_id": job_id,
                 "filename": file.filename,
                 "task_type": task_type,
-                "model_type": model_type,
+                "model_type": model_types[0],
+                "model_types": model_types,
                 "rows_to_predict_requested": rows_to_predict_requested,
                 "file_size_bytes": upload_size_bytes,
                 "progress": progress,
@@ -2640,8 +2784,12 @@ async def get_upload_job_status(job_id: str) -> JSONResponse:
             "filename": job.get("filename"),
             "task_type": job.get("task_type"),
             "model_type": job.get("model_type"),
+            "model_types": job.get("model_types"),
             "rows_to_predict_requested": job.get("rows_to_predict_requested"),
             "progress": job.get("progress"),
+            "current_model_type": job.get("current_model_type"),
+            "models_completed": job.get("models_completed"),
+            "models_total": job.get("models_total"),
             "error": job.get("error"),
             "created_at": job.get("created_at"),
             "updated_at": job.get("updated_at"),

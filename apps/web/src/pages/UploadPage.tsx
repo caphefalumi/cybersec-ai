@@ -4,8 +4,8 @@ import ModelMetrics from "../components/ModelMetrics";
 import ErrorMessage from "../components/ErrorMessage";
 import SuccessMessage from "../components/SuccessMessage";
 import LoadingSpinner from "../components/LoadingSpinner";
-import BarChart from "../components/charts/BarChart";
 import PieChart from "../components/charts/PieChart";
+import MultiModelMetricsChart from "../components/charts/MultiModelMetricsChart";
 import ExportButton from "../components/ExportButton";
 import {
   getUploadJobResult,
@@ -16,9 +16,41 @@ import type { UploadResponse } from "../types";
 
 type PredictionFilter = "all" | "correct" | "incorrect";
 type VisualizationTab = "metrics" | "distribution" | "confusion" | "frame";
+type PredictionFrameRow = NonNullable<UploadResponse["prediction_frame"]>[number];
+
 const PREDICTION_FRAME_PAGE_SIZE = 50;
-const POLL_INTERVAL_MS = 5000; // Poll every 5 seconds for responsive progress display
+const MULTI_MODEL_FRAME_PREVIEW_ROWS = 50;
+const POLL_INTERVAL_MS = 5000;
 const RATE_LIMIT_POLL_INTERVAL_MS = 10000;
+
+function formatModelLabel(modelType: string): string {
+  const DISPLAY_NAME_BY_MODEL: Record<string, string> = {
+    knn: "KNN",
+    xgboost: "XGBoost",
+    tfidf: "TF-IDF",
+    distilbert: "DistilBERT",
+    random_forest: "Random Forest",
+    electra_small_discriminator: "Electra Small Discriminator",
+    tinybert: "TinyBERT",
+  };
+
+  const knownDisplayName = DISPLAY_NAME_BY_MODEL[modelType.toLowerCase()];
+  if (knownDisplayName) {
+    return knownDisplayName;
+  }
+
+  return modelType.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function applyPredictionFilter(rows: PredictionFrameRow[], predictionFilter: PredictionFilter) {
+  if (predictionFilter === "correct") {
+    return rows.filter((row) => row.Actual !== "Unknown" && row.is_correct);
+  }
+  if (predictionFilter === "incorrect") {
+    return rows.filter((row) => row.Actual !== "Unknown" && !row.is_correct);
+  }
+  return rows;
+}
 
 function UploadPage() {
   const [result, setResult] = useState<UploadResponse | null>(null);
@@ -32,6 +64,7 @@ function UploadPage() {
   const [predictionFilter, setPredictionFilter] = useState<PredictionFilter>("all");
   const [showDomainOnly, setShowDomainOnly] = useState<boolean>(false);
   const [predictionPage, setPredictionPage] = useState<number>(1);
+  const [selectedFrameModels, setSelectedFrameModels] = useState<string[]>([]);
 
   const formatSeconds = (seconds: number): string => {
     if (seconds < 60) {
@@ -56,6 +89,7 @@ function UploadPage() {
         filename: data.filename,
         task_type: data.task_type,
         model_type: data.model_type,
+        model_types: data.model_types,
         rows_to_predict_requested: data.rows_to_predict_requested,
         progress: data.progress,
       });
@@ -223,8 +257,40 @@ function UploadPage() {
     jobStatus &&
     (jobStatus.status === "queued" || jobStatus.status === "processing");
 
+  const modelResultEntries = useMemo(
+    () => Object.entries(result?.model_results || {}),
+    [result?.model_results],
+  );
+  const modelResultKeys = useMemo(
+    () => modelResultEntries.map(([modelType]) => modelType),
+    [modelResultEntries],
+  );
+  const modelKeySignature = modelResultKeys.join("|");
+  const isMultiModelResult = modelResultEntries.length > 0;
+
   const availableTabs = useMemo(() => {
     const tabs: Array<{ key: VisualizationTab; label: string }> = [];
+
+    if (isMultiModelResult) {
+      if (modelResultEntries.some(([, modelResult]) => Boolean(modelResult.metrics))) {
+        tabs.push({ key: "metrics", label: "Metrics" });
+      }
+      if (modelResultEntries.some(([, modelResult]) => Boolean(modelResult.bar_chart))) {
+        tabs.push({ key: "distribution", label: "Distribution" });
+      }
+      if (modelResultEntries.some(([, modelResult]) => Boolean(modelResult.confusion_matrix))) {
+        tabs.push({ key: "confusion", label: "Confusion Matrix" });
+      }
+      if (
+        modelResultEntries.some(
+          ([, modelResult]) => (modelResult.prediction_frame?.length || 0) > 0,
+        )
+      ) {
+        tabs.push({ key: "frame", label: "Prediction Frame" });
+      }
+      return tabs;
+    }
+
     const hasPredictionRows =
       (result?.prediction_frame_total_rows ?? result?.prediction_frame?.length ?? 0) > 0;
     const shouldShowEvalPlaceholders = result?.task_type === "credit_card" && hasPredictionRows;
@@ -237,7 +303,7 @@ function UploadPage() {
     if (result?.prediction_frame && result.prediction_frame.length > 0)
       tabs.push({ key: "frame", label: "Prediction Frame" });
     return tabs;
-  }, [result]);
+  }, [isMultiModelResult, modelResultEntries, result]);
 
   useEffect(() => {
     if (availableTabs.length === 0) {
@@ -253,17 +319,15 @@ function UploadPage() {
     setPredictionFilter("all");
     setShowDomainOnly(false);
     setPredictionPage(1);
-  }, [result?.job_id, result?.filename]);
+    if (isMultiModelResult) {
+      setSelectedFrameModels(modelResultKeys);
+    } else {
+      setSelectedFrameModels([]);
+    }
+  }, [result?.job_id, result?.filename, isMultiModelResult, modelKeySignature]);
 
   const filteredPredictionFrame = useMemo(() => {
-    const rows = result?.prediction_frame || [];
-    if (predictionFilter === "correct") {
-      return rows.filter((row) => row.Actual !== "Unknown" && row.is_correct);
-    }
-    if (predictionFilter === "incorrect") {
-      return rows.filter((row) => row.Actual !== "Unknown" && !row.is_correct);
-    }
-    return rows;
+    return applyPredictionFilter(result?.prediction_frame || [], predictionFilter);
   }, [result?.prediction_frame, predictionFilter]);
 
   const predictionTotalPages = useMemo(
@@ -294,14 +358,10 @@ function UploadPage() {
 
   const distributionBaseTitle = useMemo(() => {
     const rawModelName = result?.model_type || "Model";
-    const normalizedModelName = rawModelName
-      .replace(/_/g, " ")
-      .replace(/\b\w/g, (char) => char.toUpperCase());
-    return `${normalizedModelName} Prediction Distribution`;
+    return `${formatModelLabel(rawModelName)} Prediction Distribution`;
   }, [result?.model_type]);
 
   const pieDistributionChartTitle = `${distributionBaseTitle} Pie Chart`;
-  const barDistributionChartTitle = `${distributionBaseTitle} Bar Chart`;
 
   const formatDisplayUrl = (url: string): string => {
     if (!isUrlTask || !showDomainOnly) {
@@ -309,6 +369,38 @@ function UploadPage() {
     }
     return url.replace(/^https?:\/\/(www\.)?/i, "");
   };
+
+  const toggleFrameModel = (modelType: string) => {
+    setSelectedFrameModels((current) =>
+      current.includes(modelType)
+        ? current.filter((entry) => entry !== modelType)
+        : [...current, modelType],
+    );
+  };
+
+  const selectedModelLabel = useMemo(() => {
+    if (!result) {
+      return "N/A";
+    }
+    if (result.model_types && result.model_types.length > 0) {
+      return result.model_types.map(formatModelLabel).join(", ");
+    }
+    if (result.model_type) {
+      return formatModelLabel(result.model_type);
+    }
+    return "N/A";
+  }, [result]);
+
+  const displayedRowsCount =
+    result?.rows_predicted ??
+    result?.data_shape?.rows ??
+    result?.prediction_frame_total_rows ??
+    (isMultiModelResult
+      ? Math.max(
+          ...modelResultEntries.map(([, modelResult]) => modelResult.rows_predicted || 0),
+          0,
+        )
+      : 0);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -346,6 +438,12 @@ function UploadPage() {
                     : "Running model inference in background..."}
                 </p>
 
+                {jobStatus?.model_types && jobStatus.model_types.length > 0 && (
+                  <p className="text-sm text-text-muted mt-1">
+                    Models: {jobStatus.model_types.map(formatModelLabel).join(", ")}
+                  </p>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
                   <div className="p-3 rounded-lg bg-background border border-sky-100">
                     <p className="text-xs text-text-muted uppercase tracking-wide">Elapsed Time</p>
@@ -362,6 +460,18 @@ function UploadPage() {
                     </p>
                   </div>
                 </div>
+
+                {typeof jobStatus?.models_total === "number" && jobStatus.models_total > 0 && (
+                  <div className="mt-3 p-3 rounded-lg bg-background border border-sky-100">
+                    <p className="text-xs text-text-muted uppercase tracking-wide">Model Progress</p>
+                    <p className="text-sm font-semibold text-text mt-1">
+                      {jobStatus.models_completed || 0} / {jobStatus.models_total}
+                      {jobStatus.current_model_type
+                        ? ` (current: ${formatModelLabel(jobStatus.current_model_type)})`
+                        : ""}
+                    </p>
+                  </div>
+                )}
 
                 {progressPercent !== null && (
                   <div className="mt-4">
@@ -395,7 +505,8 @@ function UploadPage() {
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
                 <SuccessMessage
                   message={
-                    result.mode === "task_specific_prediction"
+                    result.mode === "task_specific_prediction" ||
+                    result.mode === "multi_model_prediction"
                       ? "CSV analysis completed"
                       : "CSV upload processed"
                   }
@@ -417,17 +528,12 @@ function UploadPage() {
                   <p className="font-semibold text-text mt-1">{result.task_type || "N/A"}</p>
                 </div>
                 <div className="p-4 rounded-xl bg-background border border-sky-100">
-                  <p className="text-xs text-text-muted uppercase tracking-wide">Model</p>
-                  <p className="font-semibold text-text mt-1">{result.model_type || "N/A"}</p>
+                  <p className="text-xs text-text-muted uppercase tracking-wide">Model(s)</p>
+                  <p className="font-semibold text-text mt-1">{selectedModelLabel}</p>
                 </div>
                 <div className="p-4 rounded-xl bg-background border border-sky-100">
                   <p className="text-xs text-text-muted uppercase tracking-wide">Rows</p>
-                  <p className="font-semibold text-text mt-1">
-                    {result.rows_predicted ??
-                      result.data_shape?.rows ??
-                      result.prediction_frame_total_rows ??
-                      0}
-                  </p>
+                  <p className="font-semibold text-text mt-1">{displayedRowsCount}</p>
                 </div>
                 <div className="p-4 rounded-xl bg-background border border-sky-100">
                   <p className="text-xs text-text-muted uppercase tracking-wide">Columns</p>
@@ -466,6 +572,19 @@ function UploadPage() {
                   </div>
                 )}
               </div>
+
+              {result.failed_models && result.failed_models.length > 0 && (
+                <div className="mt-4 p-4 rounded-xl border border-warning/30 bg-warning/5">
+                  <p className="text-sm font-semibold text-text">Some models failed</p>
+                  <ul className="mt-1 text-xs text-text-muted space-y-1">
+                    {result.failed_models.map((failedModel) => (
+                      <li key={failedModel.model_type}>
+                        {formatModelLabel(failedModel.model_type)}: {failedModel.error}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
 
             {availableTabs.length > 0 && (
@@ -490,7 +609,14 @@ function UploadPage() {
                 </div>
 
                 {activeTab === "metrics" &&
-                  (result.metrics ? (
+                  (isMultiModelResult ? (
+                    <MultiModelMetricsChart
+                      modelMetrics={modelResultEntries.map(([modelType, modelResult]) => ({
+                        modelType,
+                        metrics: modelResult.metrics,
+                      }))}
+                    />
+                  ) : result.metrics ? (
                     <ModelMetrics metrics={result.metrics} />
                   ) : (
                     <div className="rounded-xl border border-sky-100 bg-background p-5 text-sm text-text-muted">
@@ -503,29 +629,104 @@ function UploadPage() {
                     </div>
                   ))}
 
-                {activeTab === "distribution" && result.bar_chart && (
-                  <div className="space-y-8">
-                    <h2 className="text-xl font-bold text-text mb-4">{distributionBaseTitle}</h2>
-                    <PieChart
-                      data={{
-                        labels: result.bar_chart.labels,
-                        values: result.bar_chart.values,
-                      }}
-                      title={pieDistributionChartTitle}
-                    />
+                {activeTab === "distribution" &&
+                  (isMultiModelResult ? (
+                    <div className="space-y-6">
+                      {modelResultEntries.map(([modelType, modelResult]) => {
+                        if (!modelResult.bar_chart) {
+                          return null;
+                        }
 
-                    <BarChart
-                      data={{
-                        labels: result.bar_chart.labels,
-                        values: result.bar_chart.values,
-                      }}
-                      title={barDistributionChartTitle}
-                    />
-                  </div>
-                )}
+                        return (
+                          <div
+                            key={modelType}
+                            className="rounded-xl border border-sky-100 bg-background p-4"
+                          >
+                            <h3 className="text-lg font-bold text-text mb-3">
+                              {formatModelLabel(modelType)} Distribution
+                            </h3>
+                            <PieChart
+                              data={{
+                                labels: modelResult.bar_chart.labels,
+                                values: modelResult.bar_chart.values,
+                              }}
+                              title={`${formatModelLabel(modelType)} Prediction Distribution`}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    result.bar_chart && (
+                      <div className="space-y-8">
+                        <h2 className="text-xl font-bold text-text mb-4">{distributionBaseTitle}</h2>
+                        <PieChart
+                          data={{
+                            labels: result.bar_chart.labels,
+                            values: result.bar_chart.values,
+                          }}
+                          title={pieDistributionChartTitle}
+                        />
+                      </div>
+                    )
+                  ))}
 
                 {activeTab === "confusion" &&
-                  (result.confusion_matrix ? (
+                  (isMultiModelResult ? (
+                    <div className="space-y-6">
+                      {modelResultEntries.map(([modelType, modelResult]) => {
+                        if (!modelResult.confusion_matrix) {
+                          return null;
+                        }
+
+                        return (
+                          <div
+                            key={modelType}
+                            className="rounded-xl border border-sky-100 bg-background p-4"
+                          >
+                            <h3 className="text-lg font-bold text-text mb-3">
+                              {formatModelLabel(modelType)} Confusion Matrix
+                            </h3>
+                            <div className="overflow-x-auto">
+                              <table className="w-full text-sm border border-sky-100 rounded-xl overflow-hidden">
+                                <thead className="bg-white">
+                                  <tr>
+                                    <th className="px-4 py-3 text-left font-semibold text-text">
+                                      Actual \ Predicted
+                                    </th>
+                                    <th className="px-4 py-3 text-left font-semibold text-text">
+                                      Legitimate
+                                    </th>
+                                    <th className="px-4 py-3 text-left font-semibold text-text">Fraud</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  <tr className="border-t border-sky-100">
+                                    <td className="px-4 py-3 font-medium text-text">Legitimate</td>
+                                    <td className="px-4 py-3 text-text">
+                                      {modelResult.confusion_matrix.matrix[0]?.[0] ?? 0}
+                                    </td>
+                                    <td className="px-4 py-3 text-text">
+                                      {modelResult.confusion_matrix.matrix[0]?.[1] ?? 0}
+                                    </td>
+                                  </tr>
+                                  <tr className="border-t border-sky-100">
+                                    <td className="px-4 py-3 font-medium text-text">Fraud</td>
+                                    <td className="px-4 py-3 text-text">
+                                      {modelResult.confusion_matrix.matrix[1]?.[0] ?? 0}
+                                    </td>
+                                    <td className="px-4 py-3 text-text">
+                                      {modelResult.confusion_matrix.matrix[1]?.[1] ?? 0}
+                                    </td>
+                                  </tr>
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : result.confusion_matrix ? (
                     <div>
                       <h2 className="text-xl font-bold text-text mb-4">Confusion Matrix</h2>
                       <div className="overflow-x-auto">
@@ -576,11 +777,10 @@ function UploadPage() {
                   ))}
 
                 {activeTab === "frame" &&
-                  result.prediction_frame &&
-                  result.prediction_frame.length > 0 && (
-                    <div>
-                      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
-                        <h2 className="text-xl font-bold text-text">Prediction Frame</h2>
+                  (isMultiModelResult ? (
+                    <div className="space-y-6">
+                      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                        <h2 className="text-xl font-bold text-text">Prediction Frames</h2>
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
@@ -616,109 +816,265 @@ function UploadPage() {
                         </div>
                       </div>
 
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-sm border border-sky-100 rounded-xl overflow-hidden">
-                          <thead className="bg-background">
-                            <tr>
-                              <th className="px-4 py-3 text-left font-semibold text-text">
-                                {firstColumnLabel}
-                              </th>
-                              <th className="px-4 py-3 text-left font-semibold text-text">
-                                Predict
-                              </th>
-                              <th className="px-4 py-3 text-left font-semibold text-text">
-                                Actual
-                              </th>
-                              <th className="px-4 py-3 text-left font-semibold text-text">
-                                Correct
-                              </th>
-                              <th className="px-4 py-3 text-left font-semibold text-text">
-                                Confidence
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {pagedPredictionFrame.map((row, idx) => (
-                              <tr
-                                key={`${row.URL}-${idx}-${predictionPage}`}
-                                className="border-t border-sky-100"
-                              >
-                                <td
-                                  className="px-4 py-3 text-text max-w-72 truncate"
-                                  title={formatDisplayUrl(row.URL)}
-                                >
-                                  {formatDisplayUrl(row.URL)}
-                                </td>
-                                <td className="px-4 py-3 text-text">{row.Predict}</td>
-                                <td className="px-4 py-3 text-text">{row.Actual}</td>
-                                <td className="px-4 py-3 text-text">
-                                  {row.Actual === "Unknown" ? "N/A" : row.is_correct ? "Yes" : "No"}
-                                </td>
-                                <td className="px-4 py-3 text-text">
-                                  {(row.confidence_score * 100).toFixed(2)}%
-                                </td>
-                              </tr>
-                            ))}
-                            {pagedPredictionFrame.length === 0 && (
-                              <tr className="border-t border-sky-100">
-                                <td className="px-4 py-4 text-text-muted" colSpan={5}>
-                                  No predictions available for this filter.
-                                </td>
-                              </tr>
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
+                      <div className="p-4 rounded-xl border border-sky-100 bg-background">
+                        <p className="text-sm font-semibold text-text mb-3">Model Output Filters</p>
+                        <div className="flex flex-wrap gap-2">
+                          {modelResultEntries.map(([modelType, modelResult]) => {
+                            const rowCount = modelResult.prediction_frame?.length || 0;
+                            const checked = selectedFrameModels.includes(modelType);
 
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-4">
-                        <p className="text-xs text-text-muted">
-                          Showing{" "}
-                          {filteredPredictionFrame.length === 0
-                            ? 0
-                            : (predictionPage - 1) * PREDICTION_FRAME_PAGE_SIZE + 1}
-                          -
-                          {Math.min(
-                            predictionPage * PREDICTION_FRAME_PAGE_SIZE,
-                            filteredPredictionFrame.length,
-                          )}{" "}
-                          of {filteredPredictionFrame.length} filtered rows (page size:{" "}
-                          {PREDICTION_FRAME_PAGE_SIZE}).
-                        </p>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setPredictionPage((page) => Math.max(1, page - 1))}
-                            disabled={predictionPage <= 1}
-                            className="px-3 py-1.5 text-sm rounded-lg border border-sky-200 disabled:opacity-50 disabled:cursor-not-allowed hover:border-primary/50"
-                          >
-                            Previous
-                          </button>
-                          <span className="text-sm text-text-muted">
-                            Page {predictionPage} / {predictionTotalPages}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPredictionPage((page) => Math.min(predictionTotalPages, page + 1))
-                            }
-                            disabled={predictionPage >= predictionTotalPages}
-                            className="px-3 py-1.5 text-sm rounded-lg border border-sky-200 disabled:opacity-50 disabled:cursor-not-allowed hover:border-primary/50"
-                          >
-                            Next
-                          </button>
+                            return (
+                              <label
+                                key={modelType}
+                                className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm cursor-pointer ${checked ? "border-primary bg-primary/5" : "border-sky-200 bg-white"}`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  disabled={rowCount === 0}
+                                  onChange={() => toggleFrameModel(modelType)}
+                                  className="w-4 h-4 text-primary border-sky-300 rounded"
+                                />
+                                <span>
+                                  {formatModelLabel(modelType)} ({rowCount})
+                                </span>
+                              </label>
+                            );
+                          })}
                         </div>
                       </div>
 
-                      {result.prediction_frame_truncated && (
-                        <p className="text-xs text-text-muted mt-3">
-                          Backend returned a truncated table: {result.prediction_frame.length} rows
-                          out of{" "}
-                          {result.prediction_frame_total_rows || result.prediction_frame.length}{" "}
-                          total rows.
+                      {selectedFrameModels.length === 0 && (
+                        <p className="text-sm text-text-muted">
+                          Select at least one model output to view prediction tables.
                         </p>
                       )}
+
+                      {modelResultEntries
+                        .filter(([modelType]) => selectedFrameModels.includes(modelType))
+                        .map(([modelType, modelResult]) => {
+                          const rows = applyPredictionFilter(
+                            (modelResult.prediction_frame || []) as PredictionFrameRow[],
+                            predictionFilter,
+                          );
+                          const previewRows = rows.slice(0, MULTI_MODEL_FRAME_PREVIEW_ROWS);
+
+                          return (
+                            <div key={modelType} className="rounded-xl border border-sky-100 bg-background p-4">
+                              <h3 className="text-lg font-bold text-text mb-3">
+                                {formatModelLabel(modelType)} Prediction Frame
+                              </h3>
+
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-sm border border-sky-100 rounded-xl overflow-hidden">
+                                  <thead className="bg-white">
+                                    <tr>
+                                      <th className="px-4 py-3 text-left font-semibold text-text">
+                                        {firstColumnLabel}
+                                      </th>
+                                      <th className="px-4 py-3 text-left font-semibold text-text">
+                                        Predict
+                                      </th>
+                                      <th className="px-4 py-3 text-left font-semibold text-text">
+                                        Actual
+                                      </th>
+                                      <th className="px-4 py-3 text-left font-semibold text-text">
+                                        Correct
+                                      </th>
+                                      <th className="px-4 py-3 text-left font-semibold text-text">
+                                        Confidence
+                                      </th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {previewRows.map((row, idx) => (
+                                      <tr key={`${modelType}-${row.URL}-${idx}`} className="border-t border-sky-100">
+                                        <td
+                                          className="px-4 py-3 text-text max-w-72 truncate"
+                                          title={formatDisplayUrl(row.URL)}
+                                        >
+                                          {formatDisplayUrl(row.URL)}
+                                        </td>
+                                        <td className="px-4 py-3 text-text">{row.Predict}</td>
+                                        <td className="px-4 py-3 text-text">{row.Actual}</td>
+                                        <td className="px-4 py-3 text-text">
+                                          {row.Actual === "Unknown"
+                                            ? "N/A"
+                                            : row.is_correct
+                                              ? "Yes"
+                                              : "No"}
+                                        </td>
+                                        <td className="px-4 py-3 text-text">
+                                          {(row.confidence_score * 100).toFixed(2)}%
+                                        </td>
+                                      </tr>
+                                    ))}
+                                    {previewRows.length === 0 && (
+                                      <tr className="border-t border-sky-100">
+                                        <td className="px-4 py-4 text-text-muted" colSpan={5}>
+                                          No predictions available for this filter.
+                                        </td>
+                                      </tr>
+                                    )}
+                                  </tbody>
+                                </table>
+                              </div>
+
+                              <p className="text-xs text-text-muted mt-3">
+                                Showing {previewRows.length} of {rows.length} filtered rows.
+                                {rows.length > MULTI_MODEL_FRAME_PREVIEW_ROWS
+                                  ? ` Preview capped at ${MULTI_MODEL_FRAME_PREVIEW_ROWS} rows.`
+                                  : ""}
+                              </p>
+                            </div>
+                          );
+                        })}
                     </div>
-                  )}
+                  ) : (
+                    result.prediction_frame &&
+                    result.prediction_frame.length > 0 && (
+                      <div>
+                        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
+                          <h2 className="text-xl font-bold text-text">Prediction Frame</h2>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setPredictionFilter("all")}
+                              className={`px-3 py-1.5 text-sm rounded-lg border ${predictionFilter === "all" ? "bg-primary text-white border-primary" : "bg-surface text-text border-sky-200 hover:border-primary/50"}`}
+                            >
+                              All
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPredictionFilter("correct")}
+                              className={`px-3 py-1.5 text-sm rounded-lg border ${predictionFilter === "correct" ? "bg-primary text-white border-primary" : "bg-surface text-text border-sky-200 hover:border-primary/50"}`}
+                            >
+                              Correct
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPredictionFilter("incorrect")}
+                              className={`px-3 py-1.5 text-sm rounded-lg border ${predictionFilter === "incorrect" ? "bg-primary text-white border-primary" : "bg-surface text-text border-sky-200 hover:border-primary/50"}`}
+                            >
+                              Incorrect
+                            </button>
+                            {isUrlTask && (
+                              <button
+                                type="button"
+                                onClick={() => setShowDomainOnly((value) => !value)}
+                                className={`px-3 py-1.5 text-sm rounded-lg border ${showDomainOnly ? "bg-success text-white border-success" : "bg-surface text-text border-sky-200 hover:border-success/50"}`}
+                                title="Toggle domain-only URL display"
+                              >
+                                {showDomainOnly ? "Domain Name: On" : "Domain Name: Off"}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-sm border border-sky-100 rounded-xl overflow-hidden">
+                            <thead className="bg-background">
+                              <tr>
+                                <th className="px-4 py-3 text-left font-semibold text-text">
+                                  {firstColumnLabel}
+                                </th>
+                                <th className="px-4 py-3 text-left font-semibold text-text">
+                                  Predict
+                                </th>
+                                <th className="px-4 py-3 text-left font-semibold text-text">
+                                  Actual
+                                </th>
+                                <th className="px-4 py-3 text-left font-semibold text-text">
+                                  Correct
+                                </th>
+                                <th className="px-4 py-3 text-left font-semibold text-text">
+                                  Confidence
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {pagedPredictionFrame.map((row, idx) => (
+                                <tr
+                                  key={`${row.URL}-${idx}-${predictionPage}`}
+                                  className="border-t border-sky-100"
+                                >
+                                  <td
+                                    className="px-4 py-3 text-text max-w-72 truncate"
+                                    title={formatDisplayUrl(row.URL)}
+                                  >
+                                    {formatDisplayUrl(row.URL)}
+                                  </td>
+                                  <td className="px-4 py-3 text-text">{row.Predict}</td>
+                                  <td className="px-4 py-3 text-text">{row.Actual}</td>
+                                  <td className="px-4 py-3 text-text">
+                                    {row.Actual === "Unknown" ? "N/A" : row.is_correct ? "Yes" : "No"}
+                                  </td>
+                                  <td className="px-4 py-3 text-text">
+                                    {(row.confidence_score * 100).toFixed(2)}%
+                                  </td>
+                                </tr>
+                              ))}
+                              {pagedPredictionFrame.length === 0 && (
+                                <tr className="border-t border-sky-100">
+                                  <td className="px-4 py-4 text-text-muted" colSpan={5}>
+                                    No predictions available for this filter.
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-4">
+                          <p className="text-xs text-text-muted">
+                            Showing{" "}
+                            {filteredPredictionFrame.length === 0
+                              ? 0
+                              : (predictionPage - 1) * PREDICTION_FRAME_PAGE_SIZE + 1}
+                            -
+                            {Math.min(
+                              predictionPage * PREDICTION_FRAME_PAGE_SIZE,
+                              filteredPredictionFrame.length,
+                            )}{" "}
+                            of {filteredPredictionFrame.length} filtered rows (page size:{" "}
+                            {PREDICTION_FRAME_PAGE_SIZE}).
+                          </p>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setPredictionPage((page) => Math.max(1, page - 1))}
+                              disabled={predictionPage <= 1}
+                              className="px-3 py-1.5 text-sm rounded-lg border border-sky-200 disabled:opacity-50 disabled:cursor-not-allowed hover:border-primary/50"
+                            >
+                              Previous
+                            </button>
+                            <span className="text-sm text-text-muted">
+                              Page {predictionPage} / {predictionTotalPages}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPredictionPage((page) => Math.min(predictionTotalPages, page + 1))
+                              }
+                              disabled={predictionPage >= predictionTotalPages}
+                              className="px-3 py-1.5 text-sm rounded-lg border border-sky-200 disabled:opacity-50 disabled:cursor-not-allowed hover:border-primary/50"
+                            >
+                              Next
+                            </button>
+                          </div>
+                        </div>
+
+                        {result.prediction_frame_truncated && (
+                          <p className="text-xs text-text-muted mt-3">
+                            Backend returned a truncated table: {result.prediction_frame.length} rows
+                            out of{" "}
+                            {result.prediction_frame_total_rows || result.prediction_frame.length}{" "}
+                            total rows.
+                          </p>
+                        )}
+                      </div>
+                    )
+                  ))}
               </div>
             )}
           </div>

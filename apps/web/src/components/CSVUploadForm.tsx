@@ -54,7 +54,7 @@ const MODEL_OPTIONS_BY_TASK: Record<TaskType, ModelOption[]> = {
 const CSVUploadForm: React.FC<Props> = ({ onSuccess, onError }) => {
   const [file, setFile] = useState<File | null>(null);
   const [taskType, setTaskType] = useState<TaskType | "">("");
-  const [modelType, setModelType] = useState("");
+  const [selectedModels, setSelectedModels] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [rowsToPredict, setRowsToPredict] = useState<RowsToPredictOption>("all");
   const [error, setError] = useState("");
@@ -62,8 +62,10 @@ const CSVUploadForm: React.FC<Props> = ({ onSuccess, onError }) => {
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const modelOptions = taskType ? MODEL_OPTIONS_BY_TASK[taskType] : [];
-  const isDistilBertSelected = modelType === "distilbert";
-  const estimatedSeconds = rowsToPredict === "all" ? null : Number(rowsToPredict) / 1000;
+  const isDistilBertSelected = selectedModels.includes("distilbert");
+  const selectedModelCount = Math.max(selectedModels.length, 1);
+  const estimatedSeconds =
+    rowsToPredict === "all" ? null : (Number(rowsToPredict) / 1000) * 15 * selectedModelCount;
 
   const processFile = (selectedFile: File | undefined) => {
     setError("");
@@ -100,8 +102,8 @@ const CSVUploadForm: React.FC<Props> = ({ onSuccess, onError }) => {
       setError("Please select a task type");
       return;
     }
-    if (!modelType) {
-      setError("Please select a model type");
+    if (selectedModels.length === 0) {
+      setError("Please select at least one model");
       return;
     }
     if (!file) {
@@ -111,11 +113,11 @@ const CSVUploadForm: React.FC<Props> = ({ onSuccess, onError }) => {
     setLoading(true);
     setError("");
     try {
-      const result = await uploadCSV(file, taskType, modelType, rowsToPredict);
+      const result = await uploadCSV(file, taskType, selectedModels, rowsToPredict);
       setLoading(false);
       if (onSuccess) onSuccess(result);
       setTaskType("");
-      setModelType("");
+      setSelectedModels([]);
       setRowsToPredict("all");
       setFile(null);
       setFileMetadata(null);
@@ -133,12 +135,28 @@ const CSVUploadForm: React.FC<Props> = ({ onSuccess, onError }) => {
       ? "border-success bg-success/5"
       : "border-sky-200 hover:border-primary hover:bg-primary/5";
 
+  const toggleModelSelection = (modelValue: string) => {
+    setSelectedModels((current) =>
+      current.includes(modelValue)
+        ? current.filter((model) => model !== modelValue)
+        : [...current, modelValue],
+    );
+  };
+
+  const selectAllModels = () => {
+    setSelectedModels(modelOptions.map((option) => option.value));
+  };
+
+  const clearModelSelection = () => {
+    setSelectedModels([]);
+  };
+
   return (
     <form onSubmit={handleSubmit} className="max-w-2xl mx-auto space-y-6">
-      {/* Task Type */}
+      {/* Step 1: Task Type */}
       <div>
         <label htmlFor="task-type" className="block text-sm font-semibold text-text mb-2">
-          Task Type
+          1. Choose Task
         </label>
         <select
           id="task-type"
@@ -146,7 +164,7 @@ const CSVUploadForm: React.FC<Props> = ({ onSuccess, onError }) => {
           onChange={(e: ChangeEvent<HTMLSelectElement>) => {
             const nextTaskType = e.target.value as TaskType | "";
             setTaskType(nextTaskType);
-            setModelType("");
+            setSelectedModels([]);
             setRowsToPredict("all");
             setError("");
           }}
@@ -163,74 +181,106 @@ const CSVUploadForm: React.FC<Props> = ({ onSuccess, onError }) => {
         </select>
       </div>
 
-      {/* Model Type */}
+      {/* Step 2: Model Selection */}
       <div>
-        <label htmlFor="model-type" className="block text-sm font-semibold text-text mb-2">
-          Model Type
+        <label className="block text-sm font-semibold text-text mb-2">2. Choose Model(s)</label>
+        {!taskType ? (
+          <p className="text-sm text-text-muted p-4 bg-background border border-sky-100 rounded-xl">
+            Select a task first to view available models.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={selectAllModels}
+                disabled={loading || modelOptions.length === 0}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-sky-200 text-text hover:border-primary/50 disabled:opacity-50"
+              >
+                Select All
+              </button>
+              <button
+                type="button"
+                onClick={clearModelSelection}
+                disabled={loading || selectedModels.length === 0}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-sky-200 text-text hover:border-danger/50 disabled:opacity-50"
+              >
+                Clear
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {modelOptions.map((option) => {
+                const checked = selectedModels.includes(option.value);
+                return (
+                  <label
+                    key={option.value}
+                    className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all duration-200 ${checked ? "border-primary bg-primary/5" : "border-sky-200 hover:border-primary/50"}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleModelSelection(option.value)}
+                      disabled={loading}
+                      className="w-4 h-4 text-primary border-sky-300 rounded focus:ring-primary/30"
+                    />
+                    <span className="text-sm font-medium text-text">{option.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+
+            <p className="text-xs text-text-muted">
+              Selected: {selectedModels.length} / {modelOptions.length}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Step 3: Rows to Predict */}
+      <div>
+        <label htmlFor="rows-to-predict" className="block text-sm font-semibold text-text mb-2">
+          3. Choose Number of Rows to Predict
         </label>
         <select
-          id="model-type"
-          value={modelType}
-          onChange={(e: ChangeEvent<HTMLSelectElement>) => {
-            setModelType(e.target.value);
-            setRowsToPredict("all");
-          }}
+          id="rows-to-predict"
+          value={rowsToPredict}
+          onChange={(e: ChangeEvent<HTMLSelectElement>) =>
+            setRowsToPredict(e.target.value as RowsToPredictOption)
+          }
           disabled={loading || !taskType}
-          aria-label="Select model type"
+          aria-label="Select rows to predict"
           className="block w-full px-4 py-3 border-2 border-sky-200 rounded-xl bg-surface text-text focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all duration-200 cursor-pointer hover:border-primary/50 disabled:opacity-60 disabled:cursor-not-allowed"
         >
-          <option value="">{taskType ? "Select model type" : "Select task type first"}</option>
-          {modelOptions.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
+          <option value="5000">5,000 rows</option>
+          <option value="10000">10,000 rows</option>
+          <option value="100000">100,000 rows</option>
+          <option value="all">All available rows</option>
         </select>
       </div>
 
       {isDistilBertSelected && (
-        <>
-          <div className="p-4 bg-sky-50 border border-sky-200 rounded-xl">
-            <p className="text-xs font-semibold text-sky-600 uppercase tracking-wide">
-              Background Detection
-            </p>
-            <p className="text-sm text-sky-900 mt-1">
-              DistilBERT CSV jobs run asynchronously and show live polling progress after upload.
-            </p>
-          </div>
+        <div className="p-4 bg-sky-50 border border-sky-200 rounded-xl">
+          <p className="text-xs font-semibold text-sky-600 uppercase tracking-wide">
+            Background Detection
+          </p>
+          <p className="text-sm text-sky-900 mt-1">
+            DistilBERT CSV jobs run asynchronously and show live polling progress after upload.
+          </p>
+        </div>
+      )}
 
-          <div>
-            <label htmlFor="rows-to-predict" className="block text-sm font-semibold text-text mb-2">
-              Rows to Predict
-            </label>
-            <select
-              id="rows-to-predict"
-              value={rowsToPredict}
-              onChange={(e: ChangeEvent<HTMLSelectElement>) =>
-                setRowsToPredict(e.target.value as RowsToPredictOption)
-              }
-              disabled={loading}
-              aria-label="Select rows to predict"
-              className="block w-full px-4 py-3 border-2 border-sky-200 rounded-xl bg-surface text-text focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all duration-200 cursor-pointer hover:border-primary/50 disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              <option value="5000">5,000 rows</option>
-              <option value="10000">10,000 rows</option>
-              <option value="100000">100,000 rows</option>
-              <option value="all">All available rows</option>
-            </select>
-          </div>
-
-          <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl">
-            <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide">
-              Estimated Prediction Time
-            </p>
-            <p className="text-sm text-blue-900 mt-1">
-              {estimatedSeconds === null
-                ? "All rows selected. Estimate uses 15 seconds per 1,000 rows and will depend on file row count."
-                : `~${(estimatedSeconds * 15).toFixed(0)} seconds (1,000 rows = 15 seconds).`}
-            </p>
-          </div>
-        </>
+      {taskType && selectedModels.length > 0 && (
+        <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl">
+          <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide">
+            Estimated Prediction Time
+          </p>
+          <p className="text-sm text-blue-900 mt-1">
+            {estimatedSeconds === null
+              ? "All rows selected. Estimate uses 15 seconds per 1,000 rows per model and depends on total row count."
+              : `~${estimatedSeconds.toFixed(0)} seconds for ${selectedModels.length} model(s).`}
+          </p>
+        </div>
       )}
 
       {/* File Drop Zone */}
@@ -291,7 +341,7 @@ const CSVUploadForm: React.FC<Props> = ({ onSuccess, onError }) => {
       {/* Submit */}
       <button
         type="submit"
-        disabled={!taskType || !modelType || !file || loading}
+        disabled={!taskType || selectedModels.length === 0 || !file || loading}
         className="w-full flex items-center justify-center gap-3 px-6 py-4 bg-green-500 text-white font-semibold rounded-xl hover:bg-green-600 hover:shadow-lg hover:scale-[1.02] active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-none transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2 min-h-14"
       >
         {loading ? (
