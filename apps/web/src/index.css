@@ -77,10 +77,16 @@
 
 body {
   margin: 0;
-  min-height: 100vh;
-  min-height: 100dvh; /* Dynamic viewport height for mobile */
+  height: 100vh;
+  height: 100dvh; /* Dynamic viewport height for mobile */
   background: #f0f9ff;
+  overflow: hidden;
   overflow-x: hidden; /* Prevent horizontal scroll on mobile */
+}
+
+#root {
+  height: 100%;
+  overflow: hidden;
 }
 
 h1,
@@ -324,6 +330,33 @@ html {
 
 .hide-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* Chatbot-only scrollbar styling */
+.chatbot-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #0284c7 #e0f2fe;
+}
+
+@media (min-width: 768px) {
+  .chatbot-scrollbar::-webkit-scrollbar {
+    width: 10px;
+  }
+
+  .chatbot-scrollbar::-webkit-scrollbar-track {
+    background: #e0f2fe;
+    border-radius: 9999px;
+  }
+
+  .chatbot-scrollbar::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
+    border-radius: 9999px;
+    border: 2px solid #e0f2fe;
+  }
+
+  .chatbot-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
+  }
 }
 
 /* Gradient Utilities */

@@ -149,7 +149,7 @@ export default function DashboardLayout() {
   };
 
   return (
-    <div className="min-h-screen flex bg-background">
+    <div className="h-screen flex bg-background overflow-hidden">
       {isSidebarOpen && (
         <div
           className="fixed inset-0 bg-black/50 z-40 lg:hidden"
@@ -300,7 +300,7 @@ export default function DashboardLayout() {
         </div>
       </aside>
 
-      <main className="flex-1 flex flex-col min-h-screen w-full">
+      <main className="flex-1 flex flex-col min-h-0 w-full overflow-hidden">
         <header className="lg:hidden bg-surface border-b border-sky-100 p-4 flex items-center justify-between sticky top-0 z-30">
           <button
             onClick={() => setIsSidebarOpen(true)}
@@ -335,7 +335,7 @@ export default function DashboardLayout() {
           )}
         </button>
 
-        <div id="main-content" className="flex-1 p-4 lg:p-8">
+        <div id="main-content" className="flex-1 min-h-0 overflow-y-auto p-4 lg:p-8">
           <Outlet />
         </div>
       </main>

@@ -253,6 +253,7 @@ export const clearAllPredictions = async (): Promise<{ success: boolean; deleted
 interface StreamData {
   done?: boolean;
   response?: string;
+  tool_results?: any[];
 }
 
 export const streamChatMessage = async (
@@ -265,7 +266,7 @@ export const streamChatMessage = async (
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const response = await fetch(
-    `${import.meta.env.VITE_WORKER_URL || "https://cybersec-history-worker.dangduytoan13l.workers.dev"}/api/chatbot/stream`,
+    `${import.meta.env.VITE_API_URL || "http://localhost:3000"}/api/chatbot/stream`,
     {
       method: "POST",
       headers,

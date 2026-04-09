@@ -11,12 +11,38 @@ import {
   ShieldCheckIcon,
 } from "@heroicons/react/24/outline";
 import { streamChatMessage } from "../services/api";
+import ChatAnalysisResult from "../components/ChatAnalysisResult";
+
+interface ToolResult {
+  tool: string;
+  result: {
+    url?: string;
+    text_type?: string;
+    is_phishing?: boolean;
+    risk_level?: string;
+    confidence?: number;
+    analysis?: string;
+    suspicious_keywords?: string[];
+  };
+}
 
 interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
   timestamp: Date;
+  toolResults?: ToolResult[];
+}
+
+interface DonePayload {
+  done?: boolean;
+  response?: string;
+  tool_results?: ToolResult[];
+}
+
+interface ParsedAssistantPayload {
+  content: string;
+  toolResults: ToolResult[];
 }
 
 const MAX_CHARS = 2000;
@@ -31,6 +57,36 @@ const examplePrompts = [
 ];
 
 const generateId = () => Math.random().toString(36).substring(2, 15);
+
+function safeJsonParse(value: string): unknown {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
+function extractAssistantPayload(rawResponse: string, streamedToolResults: ToolResult[]): ParsedAssistantPayload {
+  const parsed = safeJsonParse(rawResponse);
+
+  if (parsed && typeof parsed === "object") {
+    const candidate = parsed as { response?: unknown; tool_results?: unknown };
+    const extractedResponse = typeof candidate.response === "string" ? candidate.response : rawResponse;
+    const extractedToolResults = Array.isArray(candidate.tool_results)
+      ? (candidate.tool_results as ToolResult[])
+      : streamedToolResults;
+
+    return {
+      content: extractedResponse,
+      toolResults: extractedToolResults,
+    };
+  }
+
+  return {
+    content: rawResponse,
+    toolResults: streamedToolResults,
+  };
+}
 
 function ChatbotPage() {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -102,6 +158,7 @@ function ChatbotPage() {
     };
 
     setMessages((prev) => [...prev, userMessage]);
+    const messageToSend = inputValue.trim();
     setInputValue("");
     setIsLoading(true);
     setStreamingContent("");
@@ -111,22 +168,49 @@ function ChatbotPage() {
     }
 
     try {
-      let fullResponse = "";
+      // Detect if this is an analysis request
+      const isAnalysisRequest = /analyze|check|scan|verify|inspect|is this (safe|phishing|legitimate|fraud)|phishing\?/i.test(messageToSend) ||
+        /https?:\/\/[^\s]+/i.test(messageToSend);
 
-      await streamChatMessage(
-        inputValue.trim(),
-        (chunk) => {
-          fullResponse += chunk;
-          setStreamingContent(fullResponse);
-        },
-        () => {},
-      );
+      let fullResponse = "";
+      let toolResults: ToolResult[] = [];
+
+      if (isAnalysisRequest) {
+        // For analysis requests, wait for complete response without streaming
+        await streamChatMessage(
+          messageToSend,
+          () => {}, // Don't show streaming for analysis
+          (data: DonePayload) => {
+            if (data.done) {
+              fullResponse = data.response || "";
+              toolResults = data.tool_results || [];
+            }
+          },
+        );
+      } else {
+        // For general questions, stream normally
+        await streamChatMessage(
+          messageToSend,
+          (chunk) => {
+            fullResponse += chunk;
+            setStreamingContent(fullResponse);
+          },
+          (data: DonePayload) => {
+            if (data.done && data.tool_results) {
+              toolResults = data.tool_results;
+            }
+          },
+        );
+      }
+
+      const parsedPayload = extractAssistantPayload(fullResponse, toolResults);
 
       const assistantMessage: Message = {
         id: generateId(),
         role: "assistant",
-        content: fullResponse,
+        content: parsedPayload.content,
         timestamp: new Date(),
+        toolResults: parsedPayload.toolResults.length > 0 ? parsedPayload.toolResults : undefined,
       };
       setMessages((prev) => [...prev, assistantMessage]);
       setStreamingContent("");
@@ -201,14 +285,14 @@ function ChatbotPage() {
   };
 
   return (
-    <div
-      ref={chatContainerRef}
-      className="relative flex flex-col h-[calc(100vh-64px)] overflow-y-auto bg-white"
-    >
-      <div className="flex-1 pb-32">
-        <div className="max-w-3xl mx-auto px-4 py-6">
+    <div className="flex flex-col h-full min-h-0 bg-white rounded-2xl shadow-card border border-sky-100 overflow-hidden">
+      <div
+        ref={chatContainerRef}
+        className="chatbot-scrollbar flex-1 min-h-0 overflow-y-auto"
+      >
+        <div className="max-w-3xl mx-auto px-4 py-6 pb-4">
           {!hasMessages && !isLoading ? (
-            <div className="flex flex-col items-center justify-center min-h-[calc(100vh-280px)]">
+            <div className="flex flex-col items-center justify-center min-h-[60vh] md:min-h-[calc(100dvh-280px)]">
               <div className="text-center mb-12">
                 <div className="w-20 h-20 mx-auto mb-6 rounded-2xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center shadow-lg shadow-cyan-500/30">
                   <ShieldCheckIcon className="w-10 h-10 text-white" />
@@ -341,6 +425,9 @@ function ChatbotPage() {
                         </div>
                       ) : (
                         <div className="text-sm md:text-base leading-relaxed break-words">
+                          {msg.toolResults && msg.toolResults.length > 0 && (
+                            <ChatAnalysisResult toolResults={msg.toolResults} />
+                          )}
                           <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
                         </div>
                       )}
@@ -426,9 +513,9 @@ function ChatbotPage() {
         </div>
       </div>
 
-      <div className="absolute bottom-0 left-0 right-0 bg-white border-t border-gray-200 p-4">
+      <div className="sticky bottom-0 z-10 border-t border-gray-200 bg-white/95 p-4 backdrop-blur-sm">
         <div className="max-w-3xl mx-auto">
-          <div className="relative bg-white border-gray-200 rounded-2xl focus-within:border-primary transition-all duration-200">
+          <div className="relative bg-white border-2 border-gray-300 rounded-2xl focus-within:border-primary transition-all duration-200">
             <textarea
               ref={textareaRef}
               value={inputValue}
@@ -441,7 +528,7 @@ function ChatbotPage() {
                 }
               }}
               placeholder="Ask about security threats..."
-              className="w-full px-4 py-3 pr-12 resize-none rounded-2xl focus:outline-none focus-visible:outline-none text-sm md:text-base min-h-[48px] max-h-[200px]"
+              className="w-full px-4 py-3 pr-12 resize-none rounded-2xl focus:outline-none text-sm md:text-base min-h-[48px] max-h-[200px] bg-white"
               rows={1}
               disabled={isLoading}
               autoFocus
