@@ -1034,7 +1034,7 @@ function UploadPage() {
                               </h3>
 
                               <div className="overflow-x-auto rounded-xl border-2 border-black">
-                                <table className="w-full min-w-[190px] table-fixed text-sm border-2 border-black rounded-xl overflow-hidden border-collapse">
+                                <table className="w-full min-w-[630px] table-fixed text-sm border-2 border-black rounded-xl overflow-hidden border-collapse">
                                   <thead className="bg-background">
                                     <tr>
                                       <th className="w-[40%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
@@ -1168,7 +1168,7 @@ function UploadPage() {
                         </div>
 
                         <div className="overflow-x-auto rounded-xl border-2 border-black">
-                          <table className="w-full min-w-[190px] table-fixed text-sm border-2 border-black rounded-xl overflow-hidden border-collapse">
+                          <table className="w-full min-w-[630px] table-fixed text-sm border-2 border-black rounded-xl overflow-hidden border-collapse">
                             <thead className="bg-background">
                               <tr>
                                 <th className="w-[40%] px-4 py-3 text-left font-semibold text-text border-2 border-black">
