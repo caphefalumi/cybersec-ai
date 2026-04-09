@@ -75,7 +75,7 @@ jobs:
       - name: Format backend
         working-directory: apps/backend
         run: |
-          uv tool run ruff format .
+          uv tool run ruff format .  --unsafe-fixes
           uv tool run ruff check . --fix
 
       - name: Check for changes
@@ -99,7 +99,6 @@ jobs:
   lint:
     name: Lint / ${{ matrix.app }}
     runs-on: ubuntu-latest
-    needs: format
     strategy:
       fail-fast: false
       matrix:
@@ -160,7 +159,6 @@ jobs:
   test:
     name: Test / ${{ matrix.app }}
     runs-on: ubuntu-latest
-    needs: lint
     strategy:
       fail-fast: false
       matrix:
@@ -221,7 +219,6 @@ jobs:
   build:
     name: Build / ${{ matrix.app }}
     runs-on: ubuntu-latest
-    needs: test
     strategy:
       fail-fast: false
       matrix:
