@@ -134,13 +134,15 @@ async def predict_text(input_data: TextInput, request: Request) -> JSONResponse:
     response_data = _build_text_response(input_data, results, elapsed_time)
 
     result_summary = {
-        "text": response_data["text"],
+        "text": input_data.text,
+        "text_preview": response_data["text"],
         "input_type": response_data["input_type"],
         "prediction": response_data["prediction"],
         "label": response_data["label"],
         "confidence": response_data["confidence_score"],
     }
     metadata = {
+        "text": input_data.text,
         "is_uncertain": response_data["is_uncertain"],
         "suspicious_keywords": results.get("suspicious_keywords", []),
         "prob_fraud": response_data["prob_fraud"],
