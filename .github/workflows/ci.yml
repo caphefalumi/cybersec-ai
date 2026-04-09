@@ -99,7 +99,7 @@ jobs:
   lint:
     name: Lint / ${{ matrix.app }}
     runs-on: ubuntu-latest
-    need: format
+    needs: format
     strategy:
       fail-fast: false
       matrix:
