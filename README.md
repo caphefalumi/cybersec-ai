@@ -44,7 +44,7 @@ cd apps/web && npm install && npm run dev
 ### Backend
 
 ```bash
-cd apps/backend && uv sync && uv run uvicorn app.main:app --reload
+cd apps/backend && uv sync && uv run uvicorn app.main:app --reload --port 3000
 ```
 
 ### Worker (optional)
