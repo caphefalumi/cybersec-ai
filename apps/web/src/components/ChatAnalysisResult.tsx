@@ -14,26 +14,26 @@ interface ChatAnalysisResultProps {
 }
 
 const getRiskColor = (risk: string | undefined): string => {
-  if (!risk) return 'bg-gray-100 text-gray-700';
+  if (!risk) return "bg-gray-100 text-gray-700";
   const lowerRisk = risk.toLowerCase();
-  if (lowerRisk.includes('high') || lowerRisk.includes('critical') || lowerRisk === 'danger') {
-    return 'bg-red-100 text-red-800';
+  if (lowerRisk.includes("high") || lowerRisk.includes("critical") || lowerRisk === "danger") {
+    return "bg-red-100 text-red-800";
   }
-  if (lowerRisk.includes('medium') || lowerRisk === 'warning') {
-    return 'bg-amber-100 text-amber-800';
+  if (lowerRisk.includes("medium") || lowerRisk === "warning") {
+    return "bg-amber-100 text-amber-800";
   }
-  if (lowerRisk.includes('low') || lowerRisk === 'safe') {
-    return 'bg-green-100 text-green-800';
+  if (lowerRisk.includes("low") || lowerRisk === "safe") {
+    return "bg-green-100 text-green-800";
   }
-  return 'bg-gray-100 text-gray-700';
+  return "bg-gray-100 text-gray-700";
 };
 
 const getConfidenceColor = (confidence: number | undefined): string => {
-  if (confidence === undefined) return 'text-gray-600';
+  if (confidence === undefined) return "text-gray-600";
   const normalized = confidence > 1 ? confidence / 100 : confidence;
-  if (normalized >= 0.8) return 'text-red-600';
-  if (normalized >= 0.5) return 'text-amber-600';
-  return 'text-green-600';
+  if (normalized >= 0.8) return "text-red-600";
+  if (normalized >= 0.5) return "text-amber-600";
+  return "text-green-600";
 };
 
 const toPercent = (confidence: number | undefined): number | null => {
@@ -98,12 +98,10 @@ export default function ChatAnalysisResult({ toolResults }: ChatAnalysisResultPr
                   <span className="text-xs font-semibold text-gray-500 uppercase">Verdict</span>
                   <span
                     className={`px-2 py-0.5 rounded text-xs font-semibold ${
-                      isPhishing
-                        ? 'bg-red-100 text-red-800'
-                        : 'bg-green-100 text-green-800'
+                      isPhishing ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800"
                     }`}
                   >
-                    {isPhishing ? 'PHISHING' : 'SAFE'}
+                    {isPhishing ? "PHISHING" : "SAFE"}
                   </span>
                 </div>
               )}
@@ -111,7 +109,9 @@ export default function ChatAnalysisResult({ toolResults }: ChatAnalysisResultPr
               {riskLevel && (
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-gray-500 uppercase">Risk Level</span>
-                  <span className={`px-2 py-0.5 rounded text-xs font-semibold ${getRiskColor(riskLevel)}`}>
+                  <span
+                    className={`px-2 py-0.5 rounded text-xs font-semibold ${getRiskColor(riskLevel)}`}
+                  >
                     {riskLevel.toUpperCase()}
                   </span>
                 </div>
@@ -120,7 +120,9 @@ export default function ChatAnalysisResult({ toolResults }: ChatAnalysisResultPr
               {confidencePercent !== null && (
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-gray-500 uppercase">Confidence</span>
+                    <span className="text-xs font-semibold text-gray-500 uppercase">
+                      Confidence
+                    </span>
                     <span className={`text-sm font-bold ${getConfidenceColor(confidence)}`}>
                       {confidencePercent}%
                     </span>
@@ -129,10 +131,10 @@ export default function ChatAnalysisResult({ toolResults }: ChatAnalysisResultPr
                     <div
                       className={`h-1.5 rounded-full transition-all ${
                         confidencePercent >= 80
-                          ? 'bg-red-500'
+                          ? "bg-red-500"
                           : confidencePercent >= 50
-                            ? 'bg-amber-500'
-                            : 'bg-green-500'
+                            ? "bg-amber-500"
+                            : "bg-green-500"
                       }`}
                       style={{ width: `${confidencePercent}%` }}
                     />

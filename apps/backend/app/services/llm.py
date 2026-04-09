@@ -35,7 +35,6 @@ class LocalLLMGenerator:
         return self.tokenizer.batch_decode(generated_ids, skip_special_tokens=True)[0]
 
 
-
 async def generate_chat_response(message: str, history: list):
     """
     Generate chat response using advanced language model with
@@ -53,4 +52,3 @@ async def stream_chat_response(message: str, history: list):
     payload = {"message": message, "history": history}
     async for chunk in _process_streaming_batch(payload, "/api/chatbot/stream"):
         yield chunk
-

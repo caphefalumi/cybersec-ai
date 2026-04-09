@@ -66,12 +66,16 @@ function safeJsonParse(value: string): unknown {
   }
 }
 
-function extractAssistantPayload(rawResponse: string, streamedToolResults: ToolResult[]): ParsedAssistantPayload {
+function extractAssistantPayload(
+  rawResponse: string,
+  streamedToolResults: ToolResult[],
+): ParsedAssistantPayload {
   const parsed = safeJsonParse(rawResponse);
 
   if (parsed && typeof parsed === "object") {
     const candidate = parsed as { response?: unknown; tool_results?: unknown };
-    const extractedResponse = typeof candidate.response === "string" ? candidate.response : rawResponse;
+    const extractedResponse =
+      typeof candidate.response === "string" ? candidate.response : rawResponse;
     const extractedToolResults = Array.isArray(candidate.tool_results)
       ? (candidate.tool_results as ToolResult[])
       : streamedToolResults;
@@ -169,8 +173,10 @@ function ChatbotPage() {
 
     try {
       // Detect if this is an analysis request
-      const isAnalysisRequest = /analyze|check|scan|verify|inspect|is this (safe|phishing|legitimate|fraud)|phishing\?/i.test(messageToSend) ||
-        /https?:\/\/[^\s]+/i.test(messageToSend);
+      const isAnalysisRequest =
+        /analyze|check|scan|verify|inspect|is this (safe|phishing|legitimate|fraud)|phishing\?/i.test(
+          messageToSend,
+        ) || /https?:\/\/[^\s]+/i.test(messageToSend);
 
       let fullResponse = "";
       let toolResults: ToolResult[] = [];
@@ -286,10 +292,7 @@ function ChatbotPage() {
 
   return (
     <div className="flex flex-col h-full min-h-0 bg-white rounded-2xl shadow-card border border-sky-100 overflow-hidden">
-      <div
-        ref={chatContainerRef}
-        className="chatbot-scrollbar flex-1 min-h-0 overflow-y-auto"
-      >
+      <div ref={chatContainerRef} className="chatbot-scrollbar flex-1 min-h-0 overflow-y-auto">
         <div className="max-w-3xl mx-auto px-4 py-6 pb-4">
           {!hasMessages && !isLoading ? (
             <div className="flex flex-col items-center justify-center min-h-[60vh] md:min-h-[calc(100dvh-280px)]">

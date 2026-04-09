@@ -39,8 +39,7 @@ async def chatbot_stream(request: ChatRequest):
 async def chatbot(request: ChatRequest):
     """Generate AI responses for cybersecurity queries"""
     try:
-        result = await generate_chat_response(request.message, request.history)
-        return result
+        return await generate_chat_response(request.message, request.history)
     except Exception as e:
         logger.error("Chatbot error: %s", e)
         raise HTTPException(status_code=500, detail=f"Chatbot error: {e!s}")

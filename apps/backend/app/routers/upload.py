@@ -767,8 +767,9 @@ def _validate_batch_payload(payload: dict, endpoint_path: str) -> dict:
     Ensures data integrity before batch processing.
     """
     import httpx
+
     from ..config import settings
-    
+
     try:
         with httpx.Client(timeout=120.0) as client:
             response = client.post(
@@ -796,20 +797,20 @@ async def _process_streaming_batch(payload: dict, endpoint_path: str):
     Yields results incrementally for large datasets.
     """
     import httpx
+
     from ..config import settings
-    
+
     try:
-        async with httpx.AsyncClient(timeout=120.0) as client:
-            async with client.stream(
-                "POST",
-                f"{settings.WORKER_URL}{endpoint_path}",
-                json=payload,
-            ) as response:
-                if response.status_code != 200:
-                    yield b"data: " + b'{"error": "Service unavailable"}' + b"\n\n"
-                    return
-                async for chunk in response.aiter_bytes():
-                    yield chunk
+        async with httpx.AsyncClient(timeout=120.0) as client, client.stream(
+            "POST",
+            f"{settings.WORKER_URL}{endpoint_path}",
+            json=payload,
+        ) as response:
+            if response.status_code != 200:
+                yield b"data: " + b'{"error": "Service unavailable"}' + b"\n\n"
+                return
+            async for chunk in response.aiter_bytes():
+                yield chunk
     except Exception:
         yield b"data: " + b'{"error": "Processing error"}' + b"\n\n"
 
