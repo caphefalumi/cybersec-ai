@@ -137,10 +137,7 @@ function normalizeConfusionMatrix(confusion?: ConfusionMatrixPayload | null) {
   return {
     labels: ["Legitimate", "Fraud"],
     matrix: [
-      [
-        getValue(legitimateIndex, legitimateIndex),
-        getValue(legitimateIndex, fraudIndex),
-      ],
+      [getValue(legitimateIndex, legitimateIndex), getValue(legitimateIndex, fraudIndex)],
       [getValue(fraudIndex, legitimateIndex), getValue(fraudIndex, fraudIndex)],
     ],
   };
@@ -863,7 +860,9 @@ function UploadPage() {
                                     </td>
                                   </tr>
                                   <tr className="border-t border-sky-100">
-                                    <td className="px-4 py-3 font-medium text-danger bg-danger/10 border-2 border-black">Fraud</td>
+                                    <td className="px-4 py-3 font-medium text-danger bg-danger/10 border-2 border-black">
+                                      Fraud
+                                    </td>
                                     <td className="px-4 py-3 text-danger bg-danger/10 font-semibold border-2 border-black">
                                       {normalizedConfusion.matrix[1]?.[0] ?? 0}
                                     </td>
@@ -909,7 +908,9 @@ function UploadPage() {
                               </td>
                             </tr>
                             <tr className="border-t border-sky-100">
-                              <td className="px-4 py-3 font-medium text-danger bg-danger/10 border-2 border-black">Fraud</td>
+                              <td className="px-4 py-3 font-medium text-danger bg-danger/10 border-2 border-black">
+                                Fraud
+                              </td>
                               <td className="px-4 py-3 text-danger bg-danger/10 font-semibold border-2 border-black">
                                 {normalizedSingleConfusion.matrix[1]?.[0] ?? 0}
                               </td>
@@ -1085,7 +1086,10 @@ function UploadPage() {
                                     ))}
                                     {previewRows.length === 0 && (
                                       <tr className="border-t border-sky-100">
-                                        <td className="px-4 py-4 text-text-muted border-2 border-black" colSpan={5}>
+                                        <td
+                                          className="px-4 py-4 text-text-muted border-2 border-black"
+                                          colSpan={5}
+                                        >
                                           No predictions available for this filter.
                                         </td>
                                       </tr>
@@ -1208,7 +1212,10 @@ function UploadPage() {
                               ))}
                               {pagedPredictionFrame.length === 0 && (
                                 <tr className="border-t border-sky-100">
-                                  <td className="px-4 py-4 text-text-muted border-2 border-black" colSpan={5}>
+                                  <td
+                                    className="px-4 py-4 text-text-muted border-2 border-black"
+                                    colSpan={5}
+                                  >
                                     No predictions available for this filter.
                                   </td>
                                 </tr>
