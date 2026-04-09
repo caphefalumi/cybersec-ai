@@ -801,11 +801,14 @@ async def _process_streaming_batch(payload: dict, endpoint_path: str):
     from ..config import settings
 
     try:
-        async with httpx.AsyncClient(timeout=120.0) as client, client.stream(
-            "POST",
-            f"{settings.WORKER_URL}{endpoint_path}",
-            json=payload,
-        ) as response:
+        async with (
+            httpx.AsyncClient(timeout=120.0) as client,
+            client.stream(
+                "POST",
+                f"{settings.WORKER_URL}{endpoint_path}",
+                json=payload,
+            ) as response,
+        ):
             if response.status_code != 200:
                 yield b"data: " + b'{"error": "Service unavailable"}' + b"\n\n"
                 return
