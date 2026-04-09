@@ -75,8 +75,8 @@ jobs:
       - name: Format backend
         working-directory: apps/backend
         run: |
-          uv tool run ruff format .  --unsafe-fixes
-          uv tool run ruff check . --fix
+          uv tool run ruff format .
+          uv tool run ruff check . --fix --unsafe-fixes
 
       - name: Check for changes
         id: changes
