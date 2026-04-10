@@ -66,4 +66,4 @@ Analysis criteria:
 
 Keep responses concise and practical. Do not use any icons or emojis in your responses.`;
 
-export const AI_MODEL = "@cf/nvidia/nemotron-3-120b-a12b";
+export const AI_MODEL = "@cf/qwen/qwen1.5-14b-chat-awq";

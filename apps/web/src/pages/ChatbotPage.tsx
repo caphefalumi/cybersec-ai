@@ -104,6 +104,7 @@ function ChatbotPage() {
 
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const hoverHideTimeoutRef = useRef<number | null>(null);
 
   const hasMessages = messages.length > 0;
 
@@ -142,6 +143,38 @@ function ChatbotPage() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [editingMessageId]);
+
+  const clearHoverHideTimeout = useCallback(() => {
+    if (hoverHideTimeoutRef.current !== null) {
+      window.clearTimeout(hoverHideTimeoutRef.current);
+      hoverHideTimeoutRef.current = null;
+    }
+  }, []);
+
+  const handleMessageHoverEnter = useCallback(
+    (messageId: string) => {
+      clearHoverHideTimeout();
+      setHoveredMessageId(messageId);
+    },
+    [clearHoverHideTimeout],
+  );
+
+  const handleMessageHoverLeave = useCallback(
+    (messageId: string) => {
+      clearHoverHideTimeout();
+      hoverHideTimeoutRef.current = window.setTimeout(() => {
+        setHoveredMessageId((currentId) => (currentId === messageId ? null : currentId));
+        hoverHideTimeoutRef.current = null;
+      }, 350);
+    },
+    [clearHoverHideTimeout],
+  );
+
+  useEffect(() => {
+    return () => {
+      clearHoverHideTimeout();
+    };
+  }, [clearHoverHideTimeout]);
 
   const handlePaste = useCallback((e: React.ClipboardEvent) => {
     const pastedText = e.clipboardData.getData("text");
@@ -327,13 +360,13 @@ function ChatbotPage() {
               </div>
             </div>
           ) : (
-            <div className="space-y-6 pb-24">
+            <div className="space-y-6 pt-6 pb-24">
               {messages.map((msg) => (
                 <div
                   key={msg.id}
                   className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-                  onMouseEnter={() => setHoveredMessageId(msg.id)}
-                  onMouseLeave={() => setHoveredMessageId(null)}
+                  onMouseEnter={() => handleMessageHoverEnter(msg.id)}
+                  onMouseLeave={() => handleMessageHoverLeave(msg.id)}
                 >
                   <div
                     className={`max-w-[85%] w-full ${msg.role === "user" ? "ml-auto" : "mr-auto"}`}
@@ -371,6 +404,8 @@ function ChatbotPage() {
                           absolute ${msg.role === "user" ? "-top-10 right-0" : "-top-10 left-0"}
                           flex items-center gap-1 bg-white rounded-lg shadow-lg border border-gray-200 p-1
                         `}
+                          onMouseEnter={() => handleMessageHoverEnter(msg.id)}
+                          onMouseLeave={() => handleMessageHoverLeave(msg.id)}
                         >
                           <button
                             onClick={() => handleCopyMessage(msg)}
