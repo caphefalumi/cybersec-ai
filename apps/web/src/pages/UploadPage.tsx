@@ -991,19 +991,16 @@ function UploadPage() {
                             const checked = selectedFrameModels.includes(modelType);
 
                             return (
-                              <label
+                              <button
                                 key={modelType}
-                                className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm cursor-pointer ${checked ? "border-primary bg-primary/5" : "border-sky-200 bg-white"}`}
+                                type="button"
+                                onClick={() => toggleFrameModel(modelType)}
+                                disabled={rowCount === 0}
+                                className={`inline-flex items-center justify-center px-3 py-2 rounded-lg border text-sm text-center transition-all ${checked ? "border-primary bg-primary/5" : "border-sky-200 bg-white"} ${rowCount === 0 ? "opacity-50 cursor-not-allowed" : "cursor-pointer hover:border-primary/50"}`}
+                                aria-pressed={checked}
                               >
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  disabled={rowCount === 0}
-                                  onChange={() => toggleFrameModel(modelType)}
-                                  className="w-4 h-4 text-primary border-sky-300 rounded"
-                                />
                                 <span>{formatModelLabel(modelType)}</span>
-                              </label>
+                              </button>
                             );
                           })}
                         </div>
