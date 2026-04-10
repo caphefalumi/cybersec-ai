@@ -29,7 +29,11 @@ const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
     return () => clearInterval(interval);
   }, [loading, startTime]);
 
-  const validateURL = (value: string): boolean => /^https?:\/\/.+/i.test(value);
+  
+  const validateURL = (value: string): boolean => {
+    const regex = /^(http|ftp|https):\/\/([\w_-]+(?:(?:\.[\w_-]+)+))([\w.,@?^=%&:/~+#-]*[\w@?^=%&/~+#-])?$/i;
+    return regex.test(value);
+  };
 
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
