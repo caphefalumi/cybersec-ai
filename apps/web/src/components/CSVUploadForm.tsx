@@ -31,7 +31,7 @@ const TASK_OPTIONS: Array<{ value: TaskType; label: string }> = [
 
 const MODEL_OPTIONS_BY_TASK: Record<TaskType, ModelOption[]> = {
   credit_card: [
-    { value: "knn", label: "KNN" },
+    { value: "knn", label: "LightGBM" },
     { value: "xgboost", label: "XGBoost" },
   ],
   phishing_url: [
@@ -40,7 +40,6 @@ const MODEL_OPTIONS_BY_TASK: Record<TaskType, ModelOption[]> = {
     { value: "distilbert", label: "DistilBERT" },
   ],
   phishing_email: [
-    { value: "random_forest", label: "Random Forest" },
     { value: "tfidf", label: "TF-IDF" },
     { value: "distilbert", label: "DistilBERT" },
   ],

@@ -822,22 +822,19 @@ class PredictionService:
         canonical_credit_card_keys = ["time"] + [f"v{i}" for i in range(1, 29)] + ["amount"]
         has_canonical_credit_card_schema = all(key in normalized_col_map for key in canonical_credit_card_keys)
 
-        # credit_card_1.pkl is the canonical 30-feature XGBoost model.
-        # credit_card_2.pkl (LightGBM) is for notebook IEEE-like wide schema.
-        if has_canonical_credit_card_schema:
-            csv_model_candidates = {
-                "xgboost": ["credit_card_1", "credit_card_2"],
-                "knn": ["credit_card_1", "credit_card_2"],
-                "random_forest": ["credit_card_1", "credit_card_2"],
-            }
-        else:
-            csv_model_candidates = {
-                "xgboost": ["credit_card_2", "credit_card_1"],
-                "knn": ["credit_card_2", "credit_card_1"],
-                "random_forest": ["credit_card_2", "credit_card_1"],
-            }
+        # Keep model selection deterministic to avoid "different model_type, same artifact" behavior.
+        csv_model_candidates = {
+            "xgboost": ["credit_card_1"],
+            "knn": ["credit_card_2"],
+            "random_forest": ["credit_card_2"],
+        }
 
-        model_candidates = csv_model_candidates.get(model_type, ["credit_card_1", "credit_card_2"])
+        model_candidates = csv_model_candidates.get(model_type)
+        if not model_candidates:
+            raise ValueError(
+                "Unsupported model_type for credit-card CSV inference. "
+                "Supported values: xgboost, knn."
+            )
         threshold = 0.5
         model = None
         model_name = None
@@ -859,9 +856,10 @@ class PredictionService:
                 continue
 
         if model is None:
-            logger.warning("All credit-card model candidates failed for %s, using fallback model", model_type)
-            model = self._get_fallback_model(model_type)
-            model_name = f"fallback_{model_type}"
+            raise RuntimeError(
+                "No usable model artifact found for credit-card inference and selected model_type "
+                f"'{model_type}'. Checked: {', '.join(model_candidates)}."
+            )
 
         if isinstance(model, dict) and "model" in model:
             if use_bundle_threshold:
@@ -882,16 +880,20 @@ class PredictionService:
         X_input: Any
 
         # Path A: canonical 30-feature model input
-        if model_name == "credit_card_1" or has_canonical_credit_card_schema:
+        if model_name == "credit_card_1":
             expected_credit_card_columns = [
                 normalized_col_map[key] for key in canonical_credit_card_keys if key in normalized_col_map
             ]
 
             if len(expected_credit_card_columns) < 5:
-                raise ValueError(
-                    "Credit-card CSV schema mismatch for canonical model. "
-                    "Expected columns equivalent to Time, V1..V28, Amount."
-                )
+                expected_credit_card_columns = [
+                    col
+                    for col in df.columns
+                    if _normalize_col(col)
+                    not in {"id", "class", "label", "isfraud", "fraud", "target", "actual", "transactionid"}
+                ][:30]
+                if not expected_credit_card_columns:
+                    expected_credit_card_columns = [df.columns[0]]
 
             feature_df = df[expected_credit_card_columns].copy()
             for column in feature_df.columns:
@@ -928,8 +930,12 @@ class PredictionService:
             else:
                 aligned_data: dict[str, Any] = {}
                 for feature_name in model_feature_names:
-                    if feature_name in df.columns:
-                        aligned_data[feature_name] = _encode_series_to_numeric(df[feature_name])
+                    source_column = feature_name
+                    if source_column not in df.columns:
+                        source_column = normalized_col_map.get(_normalize_col(feature_name), "")
+
+                    if source_column and source_column in df.columns:
+                        aligned_data[feature_name] = _encode_series_to_numeric(df[source_column])
                     else:
                         aligned_data[feature_name] = pd.Series(-999.0, index=df.index)
 
@@ -1745,6 +1751,12 @@ class PredictionService:
 
     def predict_email_csv_batch(self, texts: list[str], model_type: str = "tfidf") -> dict[str, Any]:
         """Run vectorized phishing-email inference for a batch of texts."""
+        if model_type not in {"tfidf", "distilbert"}:
+            raise ValueError(
+                "Unsupported model_type for phishing_email CSV inference. "
+                "Supported values: tfidf, distilbert."
+            )
+
         if not texts:
             return {
                 "predictions": [],
@@ -1753,7 +1765,7 @@ class PredictionService:
                 "prob_fraud_scores": [],
                 "prob_legitimate_scores": [],
                 "uncertain_flags": [],
-                "model_used": "email",
+                "model_used": f"email_{model_type}",
             }
 
         normalized_texts = [str(text) for text in texts]
@@ -1778,10 +1790,12 @@ class PredictionService:
             if isinstance(threshold_candidate, (int, float)):
                 threshold = float(threshold_candidate)
             features = vectorizer.transform(normalized_texts)
+            model_used = "email_tfidf"
         else:
             model = email_bundle if email_bundle is not None else self._get_fallback_model("logistic_regression")
             feature_rows = [self._extract_text_features(text) for text in normalized_texts]
             features = np.array(feature_rows)
+            model_used = "fallback_logistic_regression_email"
 
         if hasattr(model, "predict_proba"):
             fraud_probs = model.predict_proba(features)[:, 1].astype(float)
@@ -1804,7 +1818,7 @@ class PredictionService:
             "prob_fraud_scores": [round(float(value), 6) for value in fraud_probs.tolist()],
             "prob_legitimate_scores": [round(float(value), 6) for value in legit_probs.tolist()],
             "uncertain_flags": uncertain_flags,
-            "model_used": "email" if model_type in {"tfidf", "random_forest", "distilbert"} else model_type,
+            "model_used": model_used,
         }
 
     def predict_sms_csv_batch(self, texts: list[str], model_type: str = "distilbert") -> dict[str, Any]:

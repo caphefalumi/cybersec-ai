@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 ALLOWED_MODELS_BY_TASK = {
     "credit_card": {"knn", "xgboost"},
     "phishing_url": {"random_forest", "xgboost", "distilbert"},
-    "phishing_email": {"random_forest", "tfidf", "distilbert"},
+    "phishing_email": {"tfidf", "distilbert"},
     "phishing_sms": {"distilbert", "tinybert", "electra_small_discriminator"},
 }
 
@@ -704,7 +704,7 @@ def _select_best_credit_card_label_column(file_path: Path, column_names: list[st
         return None
 
     try:
-        sample_size = min(5000, max(_count_csv_rows(file_path), 1))
+        sample_size = min(5000, max(_count_csv_rows(file_path, csv_sep=csv_sep), 1))
         sample_df = pd.read_csv(file_path, nrows=sample_size, usecols=inferred_candidates, sep=csv_sep)
     except Exception:
         return inferred_candidates[0]
@@ -818,22 +818,24 @@ async def _process_streaming_batch(payload: dict, endpoint_path: str):
         yield b"data: " + b'{"error": "Processing error"}' + b"\n\n"
 
 
-def _count_csv_rows(file_path: Path) -> int:
-    line_count = 0
-    with open(file_path, "rb") as file_handle:
-        for chunk in iter(lambda: file_handle.read(1024 * 1024), b""):
-            line_count += chunk.count(b"\n")
-
-    if file_path.stat().st_size == 0:
+def _count_csv_rows(file_path: Path, csv_sep: str | None = None) -> int:
+    """Count CSV records excluding header, robust to CR/CRLF and multiline quoted fields."""
+    if not file_path.exists() or file_path.stat().st_size == 0:
         return 0
 
-    with open(file_path, "rb") as file_handle:
-        file_handle.seek(-1, os.SEEK_END)
-        has_trailing_newline = file_handle.read(1) == b"\n"
+    delimiter = csv_sep or _detect_csv_delimiter(file_path)
 
-    total_lines = line_count if has_trailing_newline else line_count + 1
-    # Subtract header line when present.
-    return max(total_lines - 1, 0)
+    try:
+        with open(file_path, "r", encoding="utf-8", errors="ignore", newline="") as file_handle:
+            reader = csv.reader(file_handle, delimiter=delimiter)
+            if next(reader, None) is None:
+                return 0
+            return sum(1 for _ in reader)
+    except Exception:
+        # Fallback preserves best effort in case CSV parser cannot decode the file.
+        with open(file_path, "r", encoding="utf-8", errors="ignore", newline=None) as file_handle:
+            total_lines = sum(1 for _ in file_handle)
+        return max(total_lines - 1, 0)
 
 
 def _detect_csv_delimiter(file_path: Path, default: str = ",") -> str:
@@ -1674,10 +1676,7 @@ def _build_credit_card_async_result(
         if len(chunk) > remaining_rows:
             chunk = chunk.iloc[:remaining_rows].copy()
 
-        inference_result = service.predict_csv(
-            chunk,
-            model_type="xgboost" if model_type == "xgboost" else "random_forest",
-        )
+        inference_result = service.predict_csv(chunk, model_type=model_type)
         resolved_model_used = str(inference_result.get("model_used", model_type))
         predicted_binary = [int(value) for value in inference_result["predictions"]]
         confidence_scores = [float(value) for value in inference_result["confidence_scores"]]
@@ -1874,6 +1873,7 @@ def _build_email_async_result(
     )
 
     service = get_prediction_service()
+    resolved_model_used = model_type
 
     tn = fp = fn = tp = 0
     predicted_legitimate_count = 0
@@ -1911,6 +1911,7 @@ def _build_email_async_result(
 
         texts = [str(value) for value in chunk[text_column].fillna("").tolist()]
         inference_result = service.predict_email_csv_batch(texts, model_type=model_type)
+        resolved_model_used = str(inference_result.get("model_used", model_type))
         predicted_binary = [int(value) for value in inference_result["predictions"]]
         prob_fraud_scores = [float(value) for value in inference_result["prob_fraud_scores"]]
         confidence_scores = [float(value) for value in inference_result["confidence_scores"]]
@@ -1998,6 +1999,7 @@ def _build_email_async_result(
         "filename": filename,
         "task_type": task_type,
         "model_type": model_type,
+        "model_used": resolved_model_used,
         "label_column_used": label_column,
         "labeled_rows": labeled_count,
         "rows_to_predict_requested": rows_to_predict_requested,
@@ -2468,7 +2470,7 @@ def _build_single_model_async_result(
             rows_to_predict_limit=rows_to_predict_limit,
         )
 
-    if task_type == "phishing_email" and model_type in {"random_forest", "tfidf", "distilbert"}:
+    if task_type == "phishing_email" and model_type in {"tfidf", "distilbert"}:
         return _build_email_async_result(
             file_path=file_path,
             job_id=job_id,

@@ -378,6 +378,28 @@ def test_csv_upload_phishing_sms_rejects_unsupported_model_type() -> None:
     assert set(payload["allowed_model_types"]) == {"distilbert", "electra_small_discriminator", "tinybert"}
 
 
+def test_csv_upload_phishing_email_rejects_unsupported_model_type() -> None:
+    client = TestClient(app)
+
+    csv_content = "Email Text,Email Type\n\"hello\",legitimate\n"
+    files = {
+        "file": ("email-invalid-model.csv", BytesIO(csv_content.encode("utf-8")), "text/csv")
+    }
+    data = {
+        "task_type": "phishing_email",
+        "model_type": "random_forest",
+        "rows_to_predict": "all",
+    }
+
+    upload_response = client.post("/api/upload", data=data, files=files)
+    assert upload_response.status_code == 422
+
+    payload = upload_response.json()
+    assert payload["error"] == "Invalid model_type for selected task_type"
+    assert payload["task_type"] == "phishing_email"
+    assert set(payload["allowed_model_types"]) == {"distilbert", "tfidf"}
+
+
 def test_csv_upload_async_credit_card_multi_model_pipeline_local() -> None:
     client = TestClient(app)
 
@@ -399,46 +421,139 @@ def test_csv_upload_async_credit_card_multi_model_pipeline_local() -> None:
         "rows_to_predict": "all",
     }
 
-    upload_response = client.post("/api/upload", data=data, files=files)
-    assert upload_response.status_code == 202
+    class _FakeCreditCardRoutingService:
+        def predict_csv(self, df, model_type="xgboost", threshold_override=None, use_bundle_threshold=True):
+            _ = threshold_override
+            _ = use_bundle_threshold
 
-    payload = upload_response.json()
-    assert payload["status"] == "queued"
-    assert payload["job_id"]
-    assert set(payload["model_types"]) == {"xgboost", "knn"}
+            row_count = len(df)
+            if model_type == "xgboost":
+                predictions = [0 for _ in range(row_count)]
+                confidence_scores = [0.71 for _ in range(row_count)]
+                model_used = "credit_card_1"
+            elif model_type == "knn":
+                predictions = [1 for _ in range(row_count)]
+                confidence_scores = [0.83 for _ in range(row_count)]
+                model_used = "credit_card_2"
+            else:
+                raise ValueError(f"Unexpected model_type: {model_type}")
 
-    job_id = payload["job_id"]
+            return {
+                "predictions": predictions,
+                "labels": ["Fraud" if value == 1 else "Legitimate" for value in predictions],
+                "confidence_scores": confidence_scores,
+                "uncertain_flags": [False for _ in predictions],
+                "model_used": model_used,
+            }
 
-    status_payload = None
-    for _ in range(40):
-        status_response = client.get(f"/api/upload/jobs/{job_id}")
-        assert status_response.status_code == 200
-        status_payload = status_response.json()
+    with patch("app.services.prediction.get_prediction_service", return_value=_FakeCreditCardRoutingService()):
+        upload_response = client.post("/api/upload", data=data, files=files)
+        assert upload_response.status_code == 202
 
-        if status_payload["status"] in {"completed", "failed"}:
-            break
-        time.sleep(0.1)
+        payload = upload_response.json()
+        assert payload["status"] == "queued"
+        assert payload["job_id"]
+        assert set(payload["model_types"]) == {"xgboost", "knn"}
 
-    assert status_payload is not None
-    assert status_payload["status"] == "completed", status_payload
+        job_id = payload["job_id"]
 
-    result_response = client.get(f"/api/upload/jobs/{job_id}/result")
-    assert result_response.status_code == 200
+        status_payload = None
+        for _ in range(40):
+            status_response = client.get(f"/api/upload/jobs/{job_id}")
+            assert status_response.status_code == 200
+            status_payload = status_response.json()
 
-    result_payload = result_response.json()
-    assert result_payload["status"] == "success"
-    assert result_payload["mode"] == "multi_model_prediction"
-    assert result_payload["task_type"] == "credit_card"
-    assert set(result_payload["model_types"]) == {"xgboost", "knn"}
+            if status_payload["status"] in {"completed", "failed"}:
+                break
+            time.sleep(0.1)
 
-    model_results = result_payload["model_results"]
-    assert set(model_results.keys()) == {"xgboost", "knn"}
+        assert status_payload is not None
+        assert status_payload["status"] == "completed", status_payload
 
-    for model_type in ["xgboost", "knn"]:
-        model_result = model_results[model_type]
-        assert model_result["status"] == "success"
-        assert model_result["mode"] == "task_specific_prediction"
-        assert model_result["task_type"] == "credit_card"
-        assert model_result["rows_available"] == 4
-        assert model_result["rows_predicted"] == 4
-        assert "prediction_frame" in model_result
+        result_response = client.get(f"/api/upload/jobs/{job_id}/result")
+        assert result_response.status_code == 200
+
+        result_payload = result_response.json()
+        assert result_payload["status"] == "success"
+        assert result_payload["mode"] == "multi_model_prediction"
+        assert result_payload["task_type"] == "credit_card"
+        assert set(result_payload["model_types"]) == {"xgboost", "knn"}
+
+        model_results = result_payload["model_results"]
+        assert set(model_results.keys()) == {"xgboost", "knn"}
+
+        for model_type in ["xgboost", "knn"]:
+            model_result = model_results[model_type]
+            assert model_result["status"] == "success"
+            assert model_result["mode"] == "task_specific_prediction"
+            assert model_result["task_type"] == "credit_card"
+            assert model_result["rows_available"] == 4
+            assert model_result["rows_predicted"] == 4
+            assert "prediction_frame" in model_result
+
+        assert model_results["xgboost"].get("model_used") == "credit_card_1"
+        assert model_results["knn"].get("model_used") == "credit_card_2"
+
+
+def test_csv_upload_async_credit_card_cr_line_endings_pipeline_local() -> None:
+    client = TestClient(app)
+
+    csv_content = "id,amount,label\r1,10.5,0\r2,33.2,1\r3,0.5,0\r"
+    files = {
+        "file": ("credit-card-cr-line-endings.csv", BytesIO(csv_content.encode("utf-8")), "text/csv")
+    }
+    data = {
+        "task_type": "credit_card",
+        "model_type": "xgboost",
+        "rows_to_predict": "all",
+    }
+
+    class _FakeCreditCardService:
+        def predict_csv(self, df, model_type="xgboost", threshold_override=None, use_bundle_threshold=True):
+            _ = model_type
+            _ = threshold_override
+            _ = use_bundle_threshold
+
+            row_count = len(df)
+            predictions = [0 for _ in range(row_count)]
+
+            return {
+                "predictions": predictions,
+                "labels": ["Legitimate" for _ in predictions],
+                "confidence_scores": [0.73 for _ in predictions],
+                "uncertain_flags": [False for _ in predictions],
+                "model_used": "credit_card_1",
+            }
+
+    with patch("app.services.prediction.get_prediction_service", return_value=_FakeCreditCardService()):
+        upload_response = client.post("/api/upload", data=data, files=files)
+        assert upload_response.status_code == 202
+
+        payload = upload_response.json()
+        assert payload["status"] == "queued"
+        assert payload["job_id"]
+
+        job_id = payload["job_id"]
+
+        status_payload = None
+        for _ in range(40):
+            status_response = client.get(f"/api/upload/jobs/{job_id}")
+            assert status_response.status_code == 200
+            status_payload = status_response.json()
+
+            if status_payload["status"] in {"completed", "failed"}:
+                break
+            time.sleep(0.1)
+
+        assert status_payload is not None
+        assert status_payload["status"] == "completed", status_payload
+
+        result_response = client.get(f"/api/upload/jobs/{job_id}/result")
+        assert result_response.status_code == 200
+
+        result_payload = result_response.json()
+        assert result_payload["status"] == "success"
+        assert result_payload["task_type"] == "credit_card"
+        assert result_payload["rows_available"] == 3
+        assert result_payload["rows_predicted"] == 3
+        assert len(result_payload["prediction_frame"]) == 3
