@@ -826,14 +826,14 @@ def _count_csv_rows(file_path: Path, csv_sep: str | None = None) -> int:
     delimiter = csv_sep or _detect_csv_delimiter(file_path)
 
     try:
-        with open(file_path, "r", encoding="utf-8", errors="ignore", newline="") as file_handle:
+        with open(file_path, encoding="utf-8", errors="ignore", newline="") as file_handle:
             reader = csv.reader(file_handle, delimiter=delimiter)
             if next(reader, None) is None:
                 return 0
             return sum(1 for _ in reader)
     except Exception:
         # Fallback preserves best effort in case CSV parser cannot decode the file.
-        with open(file_path, "r", encoding="utf-8", errors="ignore", newline=None) as file_handle:
+        with open(file_path, encoding="utf-8", errors="ignore", newline=None) as file_handle:
             total_lines = sum(1 for _ in file_handle)
         return max(total_lines - 1, 0)
 

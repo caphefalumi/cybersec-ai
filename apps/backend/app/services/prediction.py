@@ -820,7 +820,7 @@ class PredictionService:
 
         normalized_col_map = {_normalize_col(col): col for col in df.columns}
         canonical_credit_card_keys = ["time"] + [f"v{i}" for i in range(1, 29)] + ["amount"]
-        has_canonical_credit_card_schema = all(key in normalized_col_map for key in canonical_credit_card_keys)
+        all(key in normalized_col_map for key in canonical_credit_card_keys)
 
         # Keep model selection deterministic to avoid "different model_type, same artifact" behavior.
         csv_model_candidates = {
@@ -831,10 +831,7 @@ class PredictionService:
 
         model_candidates = csv_model_candidates.get(model_type)
         if not model_candidates:
-            raise ValueError(
-                "Unsupported model_type for credit-card CSV inference. "
-                "Supported values: xgboost, knn."
-            )
+            raise ValueError("Unsupported model_type for credit-card CSV inference. Supported values: xgboost, knn.")
         threshold = 0.5
         model = None
         model_name = None
@@ -1753,8 +1750,7 @@ class PredictionService:
         """Run vectorized phishing-email inference for a batch of texts."""
         if model_type not in {"tfidf", "distilbert"}:
             raise ValueError(
-                "Unsupported model_type for phishing_email CSV inference. "
-                "Supported values: tfidf, distilbert."
+                "Unsupported model_type for phishing_email CSV inference. Supported values: tfidf, distilbert."
             )
 
         if not texts:
