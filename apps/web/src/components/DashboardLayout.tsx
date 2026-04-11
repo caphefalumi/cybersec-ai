@@ -115,15 +115,15 @@ export default function DashboardLayout() {
     try {
       if (!token) throw new Error("Not authenticated");
       const result = await uploadProfilePicture(file, token);
-      
+
       // Update JWT token if provided
       if (result.token) {
         sessionStorage.setItem("google_jwt", result.token);
       }
-      
+
       const fullUrl = `${import.meta.env.VITE_WORKER_URL || "https://cybersec-history-worker.dangduytoan13l.workers.dev"}${result.avatarUrl}`;
       setProfilePicture(fullUrl);
-      
+
       // Force page reload to update all components with new JWT
       window.location.reload();
     } catch (error) {
