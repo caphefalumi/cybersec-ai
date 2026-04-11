@@ -77,7 +77,7 @@ export default function LoginPage() {
             { value: "99.2%", label: "Detection Accuracy" },
             { value: "Real-time", label: "Analysis Speed" },
             { value: "24/7", label: "Availability" },
-            { value: "50K+", label: "URLs Analyzed" },
+            { value: "10M+", label: "URLs Analyzed" },
           ].map((stat) => (
             <div key={stat.label} className="bg-white/10 rounded-xl p-4">
               <div className="text-2xl font-bold text-white mb-1">{stat.value}</div>
