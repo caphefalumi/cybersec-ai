@@ -266,7 +266,7 @@ export const streamChatMessage = async (
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const response = await fetch(
-    `${import.meta.env.VITE_API_URL || "http://localhost:3000"}api/chatbot/stream`,
+    `${import.meta.env.VITE_API_URL || "http://localhost:3000"}/api/chatbot/stream`,
     {
       method: "POST",
       headers,
@@ -328,6 +328,7 @@ export interface AvatarUploadResponse {
   success: boolean;
   avatarUrl: string;
   key: string;
+  token?: string;
 }
 
 export const uploadProfilePicture = async (

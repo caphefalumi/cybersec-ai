@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { verifyAuth } from "../middleware/auth";
+import { verifyAuth, generateToken } from "../middleware/auth";
 import { ALLOWED_AVATAR_TYPES, MAX_AVATAR_SIZE } from "../config";
 import type { Env } from "../types";
 
@@ -98,7 +98,15 @@ profile.post("/avatar", async (c) => {
       return c.json({ error: "Avatar uploaded but failed to persist profile avatar_url" }, 500);
     }
 
-    return c.json({ success: true, avatarUrl, key }, 201);
+    // Generate new JWT token with updated avatar URL
+    const newToken = await generateToken(
+      userId,
+      tokenEmail || payload.email || "",
+      tokenName || payload.name || "",
+      avatarUrl,
+    );
+
+    return c.json({ success: true, avatarUrl, key, token: newToken }, 201);
   } catch (error: unknown) {
     console.error("Avatar upload error:", error);
     return c.json({ error: error instanceof Error ? error.message : "Unknown error" }, 500);
