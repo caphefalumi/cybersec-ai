@@ -44,7 +44,7 @@ const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
 
     try {
       const parsedUrl = new URL(value);
-      
+
       if (!parsedUrl.hostname || parsedUrl.hostname.length === 0) {
         return { valid: false, error: "URL must have a valid domain name" };
       }
@@ -53,12 +53,13 @@ const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
       const isIP = /^(\d{1,3}\.){3}\d{1,3}$/.test(hostname);
       const isLocalhost = hostname === "localhost" || hostname === "127.0.0.1";
       const hasValidTLD = hostname.includes(".") || isLocalhost || isIP;
-      
+
       if (!hasValidTLD) {
         return { valid: false, error: "URL must have a valid domain (e.g., example.com)" };
       }
 
-      const hostnameRegex = /^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/;
+      const hostnameRegex =
+        /^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/;
       if (!isIP && !isLocalhost && !hostnameRegex.test(hostname)) {
         return { valid: false, error: "URL contains invalid characters in domain name" };
       }
