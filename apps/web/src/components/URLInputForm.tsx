@@ -29,10 +29,44 @@ const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
     return () => clearInterval(interval);
   }, [loading, startTime]);
 
-  const validateURL = (value: string): boolean => {
-    const regex =
-      /^(http|ftp|https):\/\/([\w_-]+(?:(?:\.[\w_-]+)+))([\w.,@?^=%&:/~+#-]*[\w@?^=%&/~+#-])?$/i;
-    return regex.test(value);
+  const validateURL = (value: string): { valid: boolean; error: string } => {
+    if (!value.trim()) {
+      return { valid: false, error: "URL is required" };
+    }
+
+    if (!/^https?:\/\//i.test(value)) {
+      return { valid: false, error: "URL must start with http:// or https://" };
+    }
+
+    if (!URL.canParse(value)) {
+      return { valid: false, error: "Invalid URL format" };
+    }
+
+    try {
+      const parsedUrl = new URL(value);
+      
+      if (!parsedUrl.hostname || parsedUrl.hostname.length === 0) {
+        return { valid: false, error: "URL must have a valid domain name" };
+      }
+
+      const hostname = parsedUrl.hostname;
+      const isIP = /^(\d{1,3}\.){3}\d{1,3}$/.test(hostname);
+      const isLocalhost = hostname === "localhost" || hostname === "127.0.0.1";
+      const hasValidTLD = hostname.includes(".") || isLocalhost || isIP;
+      
+      if (!hasValidTLD) {
+        return { valid: false, error: "URL must have a valid domain (e.g., example.com)" };
+      }
+
+      const hostnameRegex = /^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/;
+      if (!isIP && !isLocalhost && !hostnameRegex.test(hostname)) {
+        return { valid: false, error: "URL contains invalid characters in domain name" };
+      }
+
+      return { valid: true, error: "" };
+    } catch {
+      return { valid: false, error: "Invalid URL format" };
+    }
   };
 
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -50,9 +84,9 @@ const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
     setUrl(value);
     setError("");
     if (value.trim()) {
-      const valid = validateURL(value);
+      const { valid, error } = validateURL(value);
       setIsValid(valid);
-      if (!valid) setError("URL must start with http:// or https://");
+      if (!valid) setError(error);
     } else {
       setIsValid(false);
     }
@@ -126,7 +160,10 @@ const URLInputForm: React.FC<Props> = ({ onSuccess }) => {
             value={url}
             onChange={handleURLChange}
             onBlur={() => {
-              if (url.trim() && !isValid) setError("URL must start with http:// or https://");
+              if (url.trim() && !isValid) {
+                const { error } = validateURL(url);
+                setError(error);
+              }
             }}
             placeholder="https://example.com"
             disabled={loading}

@@ -18,7 +18,6 @@
     "playwright:install": "playwright install"
   },
   "dependencies": {
-    "@auth0/auth0-react": "^2.16.1",
     "@heroicons/react": "^2.2.0",
     "@react-oauth/google": "^0.13.4",
     "@tailwindcss/postcss": "^4.2.2",
