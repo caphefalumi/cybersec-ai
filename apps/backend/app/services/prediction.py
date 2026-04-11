@@ -916,9 +916,7 @@ class PredictionService:
 
         # Path A: canonical 30-feature model input
         if model_name == "credit_card_1":
-            missing_canonical_features = [
-                key for key in canonical_credit_card_keys if key not in normalized_col_map
-            ]
+            missing_canonical_features = [key for key in canonical_credit_card_keys if key not in normalized_col_map]
             if missing_canonical_features:
                 raise ValueError(
                     "CSV schema mismatch for credit-card XGBoost model (credit_card_1). "
