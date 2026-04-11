@@ -857,7 +857,6 @@ class PredictionService:
 
         normalized_col_map = {_normalize_col(col): col for col in df.columns}
         canonical_credit_card_keys = ["time"] + [f"v{i}" for i in range(1, 29)] + ["amount"]
-        all(key in normalized_col_map for key in canonical_credit_card_keys)
 
         # Keep model selection deterministic to avoid "different model_type, same artifact" behavior.
         csv_model_candidates = {
@@ -917,19 +916,17 @@ class PredictionService:
 
         # Path A: canonical 30-feature model input
         if model_name == "credit_card_1":
-            expected_credit_card_columns = [
-                normalized_col_map[key] for key in canonical_credit_card_keys if key in normalized_col_map
+            missing_canonical_features = [
+                key for key in canonical_credit_card_keys if key not in normalized_col_map
             ]
+            if missing_canonical_features:
+                raise ValueError(
+                    "CSV schema mismatch for credit-card XGBoost model (credit_card_1). "
+                    f"Missing canonical features: {missing_canonical_features}. "
+                    "Expected 30-feature schema: Time, V1..V28, Amount."
+                )
 
-            if len(expected_credit_card_columns) < 5:
-                expected_credit_card_columns = [
-                    col
-                    for col in df.columns
-                    if _normalize_col(col)
-                    not in {"id", "class", "label", "isfraud", "fraud", "target", "actual", "transactionid"}
-                ][:30]
-                if not expected_credit_card_columns:
-                    expected_credit_card_columns = [df.columns[0]]
+            expected_credit_card_columns = [normalized_col_map[key] for key in canonical_credit_card_keys]
 
             feature_df = df[expected_credit_card_columns].copy()
             for column in feature_df.columns:
@@ -954,6 +951,12 @@ class PredictionService:
                     not in {"id", "class", "label", "isfraud", "fraud", "target", "actual", "transactionid"}
                 ]
                 feature_cols = feature_cols[:n_features]
+                min_required_features = max(10, int(n_features * 0.3))
+                if len(feature_cols) < min_required_features:
+                    raise ValueError(
+                        "CSV schema mismatch for credit-card wide-feature model. "
+                        f"Found {len(feature_cols)} usable columns but model expects {n_features}."
+                    )
                 feature_df = df[feature_cols].copy()
                 for column in feature_df.columns:
                     feature_df[column] = _encode_series_to_numeric(feature_df[column])
@@ -965,6 +968,8 @@ class PredictionService:
                 X_input = X
             else:
                 aligned_data: dict[str, Any] = {}
+                matched_feature_count = 0
+                missing_feature_names: list[str] = []
                 for feature_name in model_feature_names:
                     source_column = feature_name
                     if source_column not in df.columns:
@@ -972,8 +977,18 @@ class PredictionService:
 
                     if source_column and source_column in df.columns:
                         aligned_data[feature_name] = _encode_series_to_numeric(df[source_column])
+                        matched_feature_count += 1
                     else:
                         aligned_data[feature_name] = pd.Series(-999.0, index=df.index)
+                        missing_feature_names.append(str(feature_name))
+
+                min_required_matches = max(50, int(len(model_feature_names) * 0.3))
+                if matched_feature_count < min_required_matches:
+                    raise ValueError(
+                        "CSV schema mismatch for credit-card LightGBM model (credit_card_2). "
+                        f"Matched {matched_feature_count}/{len(model_feature_names)} required features; "
+                        f"missing sample: {missing_feature_names[:25]}."
+                    )
 
                 aligned_df = pd.DataFrame(aligned_data, index=df.index)
 
