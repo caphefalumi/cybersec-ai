@@ -120,7 +120,7 @@ function getModelLabel(modelType: string | unknown): string {
     xgboost: "XGBoost",
     tfidf: "TF-IDF",
     distilbert: "DistilBERT",
-    knn: "KNN",
+    lightgbm: "LightGBM",
     logistic_regression: "Logistic Regression",
   };
   const key = String(modelType ?? "").toLowerCase();

@@ -44,7 +44,7 @@ class Settings:
 
     # Upload — task/model mapping
     ALLOWED_MODELS_BY_TASK: dict[str, set[str]] = {
-        "credit_card": {"knn", "xgboost"},
+        "credit_card": {"lightgbm", "xgboost"},
         "phishing_url": {"random_forest", "xgboost", "distilbert"},
         "phishing_email": {"random_forest", "tfidf", "distilbert"},
         "phishing_sms": {"distilbert", "tinybert", "electra_small_discriminator"},

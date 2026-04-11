@@ -7,7 +7,9 @@ import logging
 import math
 import pickle
 import re
+import warnings
 from collections import Counter
+from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlparse
 
@@ -315,6 +317,13 @@ class PredictionService:
         self._distilbert_tokenizer = None
         self._distilbert_model = None
         self._distilbert_device = None
+        repo_root = Path(__file__).resolve().parents[4]
+        self._email_random_forest_model_path = (
+            repo_root / "notebooks" / "email-detection" / "phishing-mail-2-model" / "phishing_rf_dataset2.pkl"
+        )
+        self._email_random_forest_vectorizer_path = (
+            repo_root / "notebooks" / "email-detection" / "phishing-mail-2-model" / "tfidf_vectorizer_dataset2.pkl"
+        )
         self._load_url_char_probabilities()
         # Load domain indexes for URLSimilarityIndex computation
         self._domain_index_by_first_len = {}
@@ -808,6 +817,34 @@ class PredictionService:
         scaled_logits = logits / float(temperature)
         return 1.0 / (1.0 + np.exp(-scaled_logits))
 
+    def _load_email_random_forest_bundle(self) -> dict[str, Any]:
+        cache_key = "email_random_forest_bundle"
+        cached = self._fallback_models.get(cache_key)
+        if isinstance(cached, dict) and "model" in cached and "vectorizer" in cached:
+            return cached
+
+        if not self._email_random_forest_model_path.exists() or not self._email_random_forest_vectorizer_path.exists():
+            raise FileNotFoundError(
+                "ASM2 email Random Forest artifacts not found. Expected files: "
+                f"{self._email_random_forest_model_path} and {self._email_random_forest_vectorizer_path}."
+            )
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            with open(self._email_random_forest_model_path, "rb") as model_file:
+                rf_model = pickle.load(model_file)
+            with open(self._email_random_forest_vectorizer_path, "rb") as vectorizer_file:
+                rf_vectorizer = pickle.load(vectorizer_file)
+
+        bundle = {
+            "model": rf_model,
+            "vectorizer": rf_vectorizer,
+            "threshold": 0.5,
+            "model_used": "email_random_forest_dataset2",
+        }
+        self._fallback_models[cache_key] = bundle
+        return bundle
+
     def predict_csv(
         self,
         df: pd.DataFrame,
@@ -825,13 +862,15 @@ class PredictionService:
         # Keep model selection deterministic to avoid "different model_type, same artifact" behavior.
         csv_model_candidates = {
             "xgboost": ["credit_card_1"],
-            "knn": ["credit_card_2"],
+            "lightgbm": ["credit_card_2"],
             "random_forest": ["credit_card_2"],
         }
 
         model_candidates = csv_model_candidates.get(model_type)
         if not model_candidates:
-            raise ValueError("Unsupported model_type for credit-card CSV inference. Supported values: xgboost, knn.")
+            raise ValueError(
+                "Unsupported model_type for credit-card CSV inference. Supported values: xgboost, lightgbm."
+            )
         threshold = 0.5
         model = None
         model_name = None
@@ -1748,9 +1787,10 @@ class PredictionService:
 
     def predict_email_csv_batch(self, texts: list[str], model_type: str = "tfidf") -> dict[str, Any]:
         """Run vectorized phishing-email inference for a batch of texts."""
-        if model_type not in {"tfidf", "distilbert"}:
+        if model_type not in {"random_forest", "tfidf", "distilbert"}:
             raise ValueError(
-                "Unsupported model_type for phishing_email CSV inference. Supported values: tfidf, distilbert."
+                "Unsupported model_type for phishing_email CSV inference. "
+                "Supported values: random_forest, tfidf, distilbert."
             )
 
         if not texts:
@@ -1772,26 +1812,36 @@ class PredictionService:
                 source_type="email",
             )
 
-        try:
-            email_bundle = self.registry.load_model("email")
-        except FileNotFoundError:
-            logger.warning("Model email not found, using fallback for CSV email inference")
-            email_bundle = None
-
         threshold = 0.5
-        if isinstance(email_bundle, dict) and "vectorizer" in email_bundle and "model" in email_bundle:
-            vectorizer = email_bundle["vectorizer"]
+        if model_type == "random_forest":
+            email_bundle = self._load_email_random_forest_bundle()
             model = email_bundle["model"]
+            vectorizer = email_bundle["vectorizer"]
             threshold_candidate = email_bundle.get("threshold")
             if isinstance(threshold_candidate, (int, float)):
                 threshold = float(threshold_candidate)
             features = vectorizer.transform(normalized_texts)
-            model_used = "email_tfidf"
+            model_used = str(email_bundle.get("model_used", "email_random_forest_dataset2"))
         else:
-            model = email_bundle if email_bundle is not None else self._get_fallback_model("logistic_regression")
-            feature_rows = [self._extract_text_features(text) for text in normalized_texts]
-            features = np.array(feature_rows)
-            model_used = "fallback_logistic_regression_email"
+            try:
+                email_bundle = self.registry.load_model("email")
+            except FileNotFoundError:
+                logger.warning("Model email not found, using fallback for CSV email inference")
+                email_bundle = None
+
+            if isinstance(email_bundle, dict) and "vectorizer" in email_bundle and "model" in email_bundle:
+                vectorizer = email_bundle["vectorizer"]
+                model = email_bundle["model"]
+                threshold_candidate = email_bundle.get("threshold")
+                if isinstance(threshold_candidate, (int, float)):
+                    threshold = float(threshold_candidate)
+                features = vectorizer.transform(normalized_texts)
+                model_used = "email_tfidf"
+            else:
+                model = email_bundle if email_bundle is not None else self._get_fallback_model("logistic_regression")
+                feature_rows = [self._extract_text_features(text) for text in normalized_texts]
+                features = np.array(feature_rows)
+                model_used = "fallback_logistic_regression_email"
 
         if hasattr(model, "predict_proba"):
             fraud_probs = model.predict_proba(features)[:, 1].astype(float)

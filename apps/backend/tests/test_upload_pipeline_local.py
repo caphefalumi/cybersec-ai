@@ -378,6 +378,97 @@ def test_csv_upload_phishing_sms_rejects_unsupported_model_type() -> None:
     assert set(payload["allowed_model_types"]) == {"distilbert", "electra_small_discriminator", "tinybert"}
 
 
+def test_csv_upload_async_phishing_email_random_forest_pipeline_local() -> None:
+    client = TestClient(app)
+
+    csv_content = "\n".join(
+        [
+            "Email Text,Email Type",
+            '"Please verify your account now.",phishing',
+            '"Meeting moved to 3 PM.",legitimate',
+            '"Urgent action required: reset password.",phishing',
+            '"Lunch with team tomorrow.",legitimate',
+        ]
+    )
+    files = {
+        "file": ("phishing-email-rf.csv", BytesIO(csv_content.encode("utf-8")), "text/csv")
+    }
+    data = {
+        "task_type": "phishing_email",
+        "model_type": "random_forest",
+        "rows_to_predict": "all",
+    }
+
+    class _FakeEmailRandomForestService:
+        def predict_email_csv_batch(self, texts: list[str], model_type: str = "tfidf"):
+            assert model_type == "random_forest"
+
+            predictions = [
+                1 if any(keyword in text.lower() for keyword in ["verify", "urgent", "reset", "account"]) else 0
+                for text in texts
+            ]
+            prob_fraud_scores = [0.87 if pred == 1 else 0.13 for pred in predictions]
+            prob_legitimate_scores = [1.0 - score for score in prob_fraud_scores]
+            confidence_scores = [max(fraud, legit) for fraud, legit in zip(prob_fraud_scores, prob_legitimate_scores)]
+
+            return {
+                "predictions": predictions,
+                "labels": ["Fraud" if pred == 1 else "Legitimate" for pred in predictions],
+                "confidence_scores": confidence_scores,
+                "prob_fraud_scores": prob_fraud_scores,
+                "prob_legitimate_scores": prob_legitimate_scores,
+                "uncertain_flags": [False for _ in predictions],
+                "model_used": "email_random_forest_dataset2",
+            }
+
+    with patch("app.services.prediction.get_prediction_service", return_value=_FakeEmailRandomForestService()):
+        upload_response = client.post("/api/upload", data=data, files=files)
+        assert upload_response.status_code == 202
+
+        payload = upload_response.json()
+        assert payload["status"] == "queued"
+        assert payload["job_id"]
+
+        job_id = payload["job_id"]
+
+        status_payload = None
+        for _ in range(40):
+            status_response = client.get(f"/api/upload/jobs/{job_id}")
+            assert status_response.status_code == 200
+            status_payload = status_response.json()
+
+            if status_payload["status"] in {"completed", "failed"}:
+                break
+            time.sleep(0.1)
+
+        assert status_payload is not None
+        assert status_payload["status"] == "completed", status_payload
+
+        result_response = client.get(f"/api/upload/jobs/{job_id}/result")
+        assert result_response.status_code == 200
+
+        result_payload = result_response.json()
+        assert result_payload["status"] == "success"
+        assert result_payload["mode"] == "task_specific_prediction"
+        assert result_payload["task_type"] == "phishing_email"
+        assert result_payload["model_type"] == "random_forest"
+        assert result_payload["model_used"] == "email_random_forest_dataset2"
+        assert result_payload["rows_available"] == 4
+        assert result_payload["rows_predicted"] == 4
+
+        assert "metrics" in result_payload
+        assert set(result_payload["metrics"].keys()) == {"accuracy", "precision", "recall", "f1_score", "auc_score"}
+
+        assert "confusion_matrix" in result_payload
+        assert result_payload["confusion_matrix"]["labels"] == ["Legitimate", "Fraud"]
+
+        assert "bar_chart" in result_payload
+        assert result_payload["bar_chart"]["labels"] == ["Legitimate", "Fraud"]
+
+        assert "prediction_frame" in result_payload
+        assert len(result_payload["prediction_frame"]) == 4
+
+
 def test_csv_upload_phishing_email_rejects_unsupported_model_type() -> None:
     client = TestClient(app)
 
@@ -387,7 +478,7 @@ def test_csv_upload_phishing_email_rejects_unsupported_model_type() -> None:
     }
     data = {
         "task_type": "phishing_email",
-        "model_type": "random_forest",
+        "model_type": "invalid_model_xyz",
         "rows_to_predict": "all",
     }
 
@@ -397,7 +488,7 @@ def test_csv_upload_phishing_email_rejects_unsupported_model_type() -> None:
     payload = upload_response.json()
     assert payload["error"] == "Invalid model_type for selected task_type"
     assert payload["task_type"] == "phishing_email"
-    assert set(payload["allowed_model_types"]) == {"distilbert", "tfidf"}
+    assert set(payload["allowed_model_types"]) == {"distilbert", "random_forest", "tfidf"}
 
 
 def test_csv_upload_async_credit_card_multi_model_pipeline_local() -> None:
@@ -417,7 +508,7 @@ def test_csv_upload_async_credit_card_multi_model_pipeline_local() -> None:
     }
     data = {
         "task_type": "credit_card",
-        "model_types": "xgboost,knn",
+        "model_types": "xgboost,lightgbm",
         "rows_to_predict": "all",
     }
 
@@ -431,7 +522,7 @@ def test_csv_upload_async_credit_card_multi_model_pipeline_local() -> None:
                 predictions = [0 for _ in range(row_count)]
                 confidence_scores = [0.71 for _ in range(row_count)]
                 model_used = "credit_card_1"
-            elif model_type == "knn":
+            elif model_type == "lightgbm":
                 predictions = [1 for _ in range(row_count)]
                 confidence_scores = [0.83 for _ in range(row_count)]
                 model_used = "credit_card_2"
@@ -453,7 +544,7 @@ def test_csv_upload_async_credit_card_multi_model_pipeline_local() -> None:
         payload = upload_response.json()
         assert payload["status"] == "queued"
         assert payload["job_id"]
-        assert set(payload["model_types"]) == {"xgboost", "knn"}
+        assert set(payload["model_types"]) == {"xgboost", "lightgbm"}
 
         job_id = payload["job_id"]
 
@@ -477,22 +568,25 @@ def test_csv_upload_async_credit_card_multi_model_pipeline_local() -> None:
         assert result_payload["status"] == "success"
         assert result_payload["mode"] == "multi_model_prediction"
         assert result_payload["task_type"] == "credit_card"
-        assert set(result_payload["model_types"]) == {"xgboost", "knn"}
+        assert set(result_payload["model_types"]) == {"xgboost", "lightgbm"}
 
         model_results = result_payload["model_results"]
-        assert set(model_results.keys()) == {"xgboost", "knn"}
+        assert set(model_results.keys()) == {"xgboost", "lightgbm"}
 
-        for model_type in ["xgboost", "knn"]:
+        for model_type in ["xgboost", "lightgbm"]:
             model_result = model_results[model_type]
             assert model_result["status"] == "success"
             assert model_result["mode"] == "task_specific_prediction"
             assert model_result["task_type"] == "credit_card"
             assert model_result["rows_available"] == 4
             assert model_result["rows_predicted"] == 4
+            assert "metrics" in model_result
+            assert "confusion_matrix" in model_result
+            assert "bar_chart" in model_result
             assert "prediction_frame" in model_result
 
         assert model_results["xgboost"].get("model_used") == "credit_card_1"
-        assert model_results["knn"].get("model_used") == "credit_card_2"
+        assert model_results["lightgbm"].get("model_used") == "credit_card_2"
 
 
 def test_csv_upload_async_credit_card_cr_line_endings_pipeline_local() -> None:

@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 ModelType = Literal[
     "random_forest",
     "xgboost",
-    "knn",
+    "lightgbm",
     "tfidf",
     "logistic_regression",
     "distilbert",

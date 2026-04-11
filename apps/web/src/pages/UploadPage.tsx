@@ -34,7 +34,7 @@ const RATE_LIMIT_POLL_INTERVAL_MS = 10000;
 
 function formatModelLabel(modelType: string): string {
   const DISPLAY_NAME_BY_MODEL: Record<string, string> = {
-    knn: "KNN",
+    lightgbm: "LightGBM",
     xgboost: "XGBoost",
     tfidf: "TF-IDF",
     distilbert: "DistilBERT",

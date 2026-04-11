@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 logger = logging.getLogger(__name__)
 
 ALLOWED_MODELS_BY_TASK = {
-    "credit_card": {"knn", "xgboost"},
+    "credit_card": {"lightgbm", "xgboost"},
     "phishing_url": {"random_forest", "xgboost", "distilbert"},
     "phishing_email": {"random_forest", "tfidf", "distilbert"},
     "phishing_sms": {"distilbert", "tinybert", "electra_small_discriminator"},
@@ -2459,7 +2459,7 @@ def _build_single_model_async_result(
     rows_to_predict_requested: str,
     rows_to_predict_limit: int | None,
 ) -> dict[str, Any]:
-    if task_type == "credit_card" and model_type in {"knn", "xgboost"}:
+    if task_type == "credit_card" and model_type in {"lightgbm", "xgboost"}:
         return _build_credit_card_async_result(
             file_path=file_path,
             job_id=job_id,
@@ -2470,7 +2470,7 @@ def _build_single_model_async_result(
             rows_to_predict_limit=rows_to_predict_limit,
         )
 
-    if task_type == "phishing_email" and model_type in {"tfidf", "distilbert"}:
+    if task_type == "phishing_email" and model_type in {"random_forest", "tfidf", "distilbert"}:
         return _build_email_async_result(
             file_path=file_path,
             job_id=job_id,

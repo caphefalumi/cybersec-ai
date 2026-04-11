@@ -45,7 +45,7 @@ const DATASET_COLORS = [
 
 function prettifyModelName(modelType: string): string {
   const DISPLAY_NAME_BY_MODEL: Record<string, string> = {
-    knn: "KNN",
+    lightgbm: "LightGBM",
     xgboost: "XGBoost",
     tfidf: "TF-IDF",
     distilbert: "DistilBERT",
