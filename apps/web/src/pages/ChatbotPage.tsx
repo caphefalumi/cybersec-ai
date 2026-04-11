@@ -553,7 +553,7 @@ function ChatbotPage() {
 
       <div className="sticky bottom-0 z-10 border-t border-gray-200 bg-white/95 p-4 backdrop-blur-sm">
         <div className="max-w-3xl mx-auto">
-          <div className="relative bg-white border-2 border-gray-300 rounded-2xl focus-within:border-primary transition-all duration-200">
+          <div className="relative bg-white border-0 border-gray-300 rounded-2xl focus-within:border-primary transition-all duration-200">
             <textarea
               ref={textareaRef}
               value={inputValue}
