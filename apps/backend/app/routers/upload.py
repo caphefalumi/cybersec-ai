@@ -1665,7 +1665,8 @@ def _build_credit_card_async_result(
     total_count = 0
     auc_targets: list[int] = []
     auc_scores: list[float] = []
-    captured_rows: list[dict[str, Any]] = []
+    captured_incorrect_rows: list[dict[str, Any]] = []
+    captured_other_rows: list[dict[str, Any]] = []
 
     row_offset = 0
     for batch_index, chunk in enumerate(pd.read_csv(file_path, chunksize=CSV_CHUNK_SIZE, sep=detected_sep), start=1):
@@ -1739,20 +1740,25 @@ def _build_credit_card_async_result(
             else:
                 predicted_fraud_count += 1
 
-            if len(captured_rows) < MAX_RESPONSE_TABLE_ROWS:
-                row_identifier = row_offset + idx
-                if id_column and id_column in chunk.columns:
-                    row_identifier = _sanitize_json_value(chunk.iloc[idx][id_column])
+            row_identifier = row_offset + idx
+            if id_column and id_column in chunk.columns:
+                row_identifier = _sanitize_json_value(chunk.iloc[idx][id_column])
 
-                captured_rows.append(
-                    {
-                        "URL": str(row_identifier),
-                        "Predict": "Fraud" if prediction == 1 else "Legitimate",
-                        "Actual": "Fraud" if actual == 1 else ("Legitimate" if actual == 0 else "Unknown"),
-                        "is_correct": is_correct,
-                        "confidence_score": round(confidence_scores[idx], 6),
-                    }
-                )
+            row_payload = {
+                "URL": str(row_identifier),
+                "Predict": "Fraud" if prediction == 1 else "Legitimate",
+                "Actual": "Fraud" if actual == 1 else ("Legitimate" if actual == 0 else "Unknown"),
+                "is_correct": is_correct,
+                "confidence_score": round(confidence_scores[idx], 6),
+            }
+
+            # Preserve a representative frame under truncation by retaining misclassified
+            # labeled rows first, then filling remaining slots with other rows.
+            if actual is not None and not is_correct:
+                if len(captured_incorrect_rows) < MAX_RESPONSE_TABLE_ROWS:
+                    captured_incorrect_rows.append(row_payload)
+            elif len(captured_other_rows) < MAX_RESPONSE_TABLE_ROWS:
+                captured_other_rows.append(row_payload)
 
         batch_rows = len(predicted_binary)
         total_count += batch_rows
@@ -1787,6 +1793,12 @@ def _build_credit_card_async_result(
             auc_score = round(float(roc_auc_score(auc_targets, auc_scores)), 6)
         except Exception:
             auc_score = None
+
+    if len(captured_incorrect_rows) >= MAX_RESPONSE_TABLE_ROWS:
+        captured_rows = captured_incorrect_rows[:MAX_RESPONSE_TABLE_ROWS]
+    else:
+        remaining_slots = MAX_RESPONSE_TABLE_ROWS - len(captured_incorrect_rows)
+        captured_rows = captured_incorrect_rows + captured_other_rows[:remaining_slots]
 
     result_payload = {
         "status": "success",

@@ -742,3 +742,92 @@ def test_csv_upload_async_credit_card_auc_uses_prob_fraud_scores() -> None:
         assert metrics["recall"] == 1.0
         assert metrics["f1_score"] == 1.0
         assert metrics["auc_score"] == 1.0
+
+
+def test_csv_upload_async_credit_card_prediction_frame_prioritizes_incorrect_rows_when_truncated() -> None:
+    client = TestClient(app)
+
+    csv_content = "\n".join(
+        [
+            "id,amount,label",
+            "1,10.5,0",
+            "2,33.2,0",
+            "3,0.5,1",
+            "4,50.1,1",
+        ]
+    )
+    files = {
+        "file": ("credit-card-truncated-frame.csv", BytesIO(csv_content.encode("utf-8")), "text/csv")
+    }
+    data = {
+        "task_type": "credit_card",
+        "model_type": "xgboost",
+        "rows_to_predict": "all",
+    }
+
+    class _FakeCreditCardOrderingService:
+        def predict_csv(self, df, model_type="xgboost", threshold_override=None, use_bundle_threshold=True):
+            _ = model_type
+            _ = threshold_override
+            _ = use_bundle_threshold
+
+            row_count = len(df)
+            base_predictions = [0, 0, 0, 0]
+            base_prob_fraud_scores = [0.11, 0.22, 0.33, 0.44]
+            base_confidence_scores = [0.89, 0.78, 0.67, 0.56]
+
+            predictions = [base_predictions[idx % len(base_predictions)] for idx in range(row_count)]
+            prob_fraud_scores = [base_prob_fraud_scores[idx % len(base_prob_fraud_scores)] for idx in range(row_count)]
+            confidence_scores = [base_confidence_scores[idx % len(base_confidence_scores)] for idx in range(row_count)]
+
+            return {
+                "predictions": predictions,
+                "labels": ["Fraud" if value == 1 else "Legitimate" for value in predictions],
+                "confidence_scores": confidence_scores,
+                "prob_fraud_scores": prob_fraud_scores,
+                "prob_legitimate_scores": [1.0 - score for score in prob_fraud_scores],
+                "uncertain_flags": [False for _ in predictions],
+                "model_used": "credit_card_1",
+            }
+
+    with (
+        patch("app.routers.upload.MAX_RESPONSE_TABLE_ROWS", 2),
+        patch("app.services.prediction.get_prediction_service", return_value=_FakeCreditCardOrderingService()),
+    ):
+        upload_response = client.post("/api/upload", data=data, files=files)
+        assert upload_response.status_code == 202
+
+        payload = upload_response.json()
+        assert payload["status"] == "queued"
+        assert payload["job_id"]
+
+        job_id = payload["job_id"]
+
+        status_payload = None
+        for _ in range(40):
+            status_response = client.get(f"/api/upload/jobs/{job_id}")
+            assert status_response.status_code == 200
+            status_payload = status_response.json()
+
+            if status_payload["status"] in {"completed", "failed"}:
+                break
+            time.sleep(0.1)
+
+        assert status_payload is not None
+        assert status_payload["status"] == "completed", status_payload
+
+        result_response = client.get(f"/api/upload/jobs/{job_id}/result")
+        assert result_response.status_code == 200
+
+        result_payload = result_response.json()
+        assert result_payload["status"] == "success"
+        assert result_payload["task_type"] == "credit_card"
+        assert result_payload["rows_predicted"] == 4
+
+        prediction_frame = result_payload["prediction_frame"]
+        assert len(prediction_frame) == 2
+        assert result_payload["prediction_frame_truncated"] is True
+        assert result_payload["filter_counts"]["incorrect"] == 2
+
+        assert all(row["Actual"] == "Fraud" for row in prediction_frame)
+        assert all(row["is_correct"] is False for row in prediction_frame)
