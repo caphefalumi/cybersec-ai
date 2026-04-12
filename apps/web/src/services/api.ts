@@ -328,6 +328,7 @@ export interface AvatarUploadResponse {
   success: boolean;
   avatarUrl: string;
   key: string;
+  token?: string;
 }
 
 export const uploadProfilePicture = async (

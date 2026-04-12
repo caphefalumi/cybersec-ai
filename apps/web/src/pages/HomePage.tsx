@@ -45,7 +45,7 @@ function HomePage() {
 
   const stats = [
     { value: "99.2%", label: "Accuracy", icon: CheckCircleIcon },
-    { value: "50K+", label: "URLs Analyzed", icon: BoltIcon },
+    { value: "10M+", label: "URLs Analyzed", icon: BoltIcon },
     { value: "<1s", label: "Speed", icon: CloudArrowUpIcon },
     { value: "24/7", label: "Uptime", icon: LockClosedIcon },
   ];
