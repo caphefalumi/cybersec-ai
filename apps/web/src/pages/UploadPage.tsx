@@ -28,7 +28,6 @@ type ConfusionMatrixPayload = {
 };
 
 const PREDICTION_FRAME_PAGE_SIZE = 20;
-const MULTI_MODEL_FRAME_PREVIEW_ROWS = 20;
 const POLL_INTERVAL_MS = 5000;
 const RATE_LIMIT_POLL_INTERVAL_MS = 10000;
 
@@ -178,6 +177,7 @@ function UploadPage() {
   const [showAllFrameText, setShowAllFrameText] = useState<boolean>(false);
   const [predictionPage, setPredictionPage] = useState<number>(1);
   const [selectedFrameModels, setSelectedFrameModels] = useState<string[]>([]);
+  const [multiModelPredictionPages, setMultiModelPredictionPages] = useState<Record<string, number>>({});
 
   const formatSeconds = (seconds: number): string => {
     if (seconds < 60) {
@@ -435,8 +435,15 @@ function UploadPage() {
     setPredictionPage(1);
     if (isMultiModelResult) {
       setSelectedFrameModels(modelResultKeys);
+      setMultiModelPredictionPages(
+        modelResultKeys.reduce<Record<string, number>>((accumulator, modelType) => {
+          accumulator[modelType] = 1;
+          return accumulator;
+        }, {}),
+      );
     } else {
       setSelectedFrameModels([]);
+      setMultiModelPredictionPages({});
     }
   }, [result?.job_id, result?.filename, isMultiModelResult, modelKeySignature]);
 
@@ -500,6 +507,19 @@ function UploadPage() {
         ? current.filter((entry) => entry !== modelType)
         : [...current, modelType],
     );
+  };
+
+  const getMultiModelPage = (modelType: string): number =>
+    Math.max(1, multiModelPredictionPages[modelType] || 1);
+
+  const setMultiModelPage = (modelType: string, updater: (currentPage: number) => number) => {
+    setMultiModelPredictionPages((current) => {
+      const nextPage = Math.max(1, updater(Math.max(1, current[modelType] || 1)));
+      return {
+        ...current,
+        [modelType]: nextPage,
+      };
+    });
   };
 
   const selectedModelLabel = useMemo(() => {
@@ -1019,7 +1039,19 @@ function UploadPage() {
                             (modelResult.prediction_frame || []) as PredictionFrameRow[],
                             predictionFilter,
                           );
-                          const previewRows = rows.slice(0, MULTI_MODEL_FRAME_PREVIEW_ROWS);
+                          const modelTotalPages = Math.max(
+                            1,
+                            Math.ceil(rows.length / PREDICTION_FRAME_PAGE_SIZE),
+                          );
+                          const modelCurrentPage = Math.min(
+                            getMultiModelPage(modelType),
+                            modelTotalPages,
+                          );
+                          const startIndex = (modelCurrentPage - 1) * PREDICTION_FRAME_PAGE_SIZE;
+                          const pagedRows = rows.slice(
+                            startIndex,
+                            startIndex + PREDICTION_FRAME_PAGE_SIZE,
+                          );
 
                           return (
                             <div
@@ -1052,9 +1084,9 @@ function UploadPage() {
                                     </tr>
                                   </thead>
                                   <tbody>
-                                    {previewRows.map((row, idx) => (
+                                    {pagedRows.map((row, idx) => (
                                       <tr
-                                        key={`${modelType}-${row.URL}-${idx}`}
+                                        key={`${modelType}-${row.URL}-${idx}-${modelCurrentPage}`}
                                         className="border-t border-sky-100"
                                       >
                                         <td
@@ -1091,7 +1123,7 @@ function UploadPage() {
                                         </td>
                                       </tr>
                                     ))}
-                                    {previewRows.length === 0 && (
+                                    {pagedRows.length === 0 && (
                                       <tr className="border-t border-sky-100">
                                         <td
                                           className="px-4 py-4 text-text-muted border-2 border-black"
@@ -1105,12 +1137,39 @@ function UploadPage() {
                                 </table>
                               </div>
 
-                              <p className="text-xs text-text-muted mt-3">
-                                Showing {previewRows.length} of {rows.length} filtered rows.
-                                {rows.length > MULTI_MODEL_FRAME_PREVIEW_ROWS
-                                  ? ` Preview capped at ${MULTI_MODEL_FRAME_PREVIEW_ROWS} rows.`
-                                  : ""}
-                              </p>
+                              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-3">
+                                <p className="text-xs text-text-muted">
+                                  Showing {rows.length === 0 ? 0 : startIndex + 1}-
+                                  {Math.min(startIndex + PREDICTION_FRAME_PAGE_SIZE, rows.length)} of {rows.length} filtered rows (page size: {PREDICTION_FRAME_PAGE_SIZE}).
+                                </p>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setMultiModelPage(modelType, (page) => Math.max(1, page - 1))
+                                    }
+                                    disabled={modelCurrentPage <= 1}
+                                    className="px-3 py-1.5 text-sm rounded-lg border border-sky-200 disabled:opacity-50 disabled:cursor-not-allowed hover:border-primary/50"
+                                  >
+                                    Previous
+                                  </button>
+                                  <span className="text-sm text-text-muted">
+                                    Page {modelCurrentPage} / {modelTotalPages}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setMultiModelPage(modelType, (page) =>
+                                        Math.min(modelTotalPages, page + 1),
+                                      )
+                                    }
+                                    disabled={modelCurrentPage >= modelTotalPages}
+                                    className="px-3 py-1.5 text-sm rounded-lg border border-sky-200 disabled:opacity-50 disabled:cursor-not-allowed hover:border-primary/50"
+                                  >
+                                    Next
+                                  </button>
+                                </div>
+                              </div>
                             </div>
                           );
                         })}
