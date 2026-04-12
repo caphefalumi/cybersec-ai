@@ -30,7 +30,7 @@ predictions.get("/", async (c) => {
     try {
       const verified = await verifyAuth(authHeader);
       user_id = verified?.userId ?? null;
-    } catch { }
+    } catch {}
   }
 
   let query = "SELECT * FROM predictions WHERE 1=1";
@@ -73,7 +73,7 @@ predictions.get("/:id", async (c) => {
     try {
       const verified = await verifyAuth(authHeader);
       user_id = verified?.userId ?? null;
-    } catch { }
+    } catch {}
   }
 
   const row = await c.env.DB.prepare("SELECT * FROM predictions WHERE id = ?")
@@ -136,17 +136,17 @@ predictions.post("/", async (c) => {
   const urlKey =
     input_type === "url"
       ? normalizeKeyValue(
-        readStringField(result_summary, "url") ?? readStringField(metadata, "url"),
-      )
+          readStringField(result_summary, "url") ?? readStringField(metadata, "url"),
+        )
       : null;
   const textKey =
     input_type === "text"
       ? normalizeKeyValue(
-        readStringField(result_summary, "text") ??
-        readStringField(result_summary, "text_preview") ??
-        readStringField(metadata, "text") ??
-        readStringField(metadata, "text_preview"),
-      )
+          readStringField(result_summary, "text") ??
+            readStringField(result_summary, "text_preview") ??
+            readStringField(metadata, "text") ??
+            readStringField(metadata, "text_preview"),
+        )
       : null;
 
   const findExisting = async (): Promise<PredictionRow | null> => {

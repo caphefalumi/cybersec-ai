@@ -152,7 +152,7 @@ chatbot.post("/", async (c) => {
         toolResults = parsed.tool_results;
         responseText = parsed.response;
       }
-    } catch { }
+    } catch {}
 
     return c.json({ response: responseText, tool_results: toolResults, sources: [] });
   } catch (error: unknown) {
