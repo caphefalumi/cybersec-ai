@@ -1778,8 +1778,7 @@ def _build_credit_card_async_result(
     auc_score = None
     if len(auc_targets) != len(auc_scores):
         logger.warning(
-            "Skipping credit-card AUC computation because target/score lengths differ: "
-            "targets=%d, scores=%d",
+            "Skipping credit-card AUC computation because target/score lengths differ: targets=%d, scores=%d",
             len(auc_targets),
             len(auc_scores),
         )
