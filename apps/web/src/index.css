@@ -77,16 +77,17 @@
 
 body {
   margin: 0;
-  height: 100vh;
-  height: 100dvh; /* Dynamic viewport height for mobile */
+  min-height: 100vh;
+  min-height: 100dvh; /* Dynamic viewport height for mobile */
   background: #f0f9ff;
-  overflow: hidden;
+  overflow-y: auto;
   overflow-x: hidden; /* Prevent horizontal scroll on mobile */
 }
 
 #root {
-  height: 100%;
-  overflow: hidden;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
 }
 
 h1,
