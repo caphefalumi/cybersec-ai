@@ -279,10 +279,10 @@ function HomePage() {
 
           <div id="how-it-works" className="mb-12 sm:mb-16 md:mb-24">
             <div className="text-center mb-8 sm:mb-12">
-              <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-text mb-3 sm:mb-4 px-4">
+              <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent mb-3 sm:mb-4 px-4">
                 How It Works
               </h2>
-              <p className="text-base sm:text-lg md:text-xl text-text-muted max-w-2xl mx-auto px-4">
+              <p className="text-base sm:text-lg md:text-xl text-text max-w-2xl mx-auto px-4 font-medium">
                 Get started in three simple steps
               </p>
             </div>
@@ -309,7 +309,7 @@ function HomePage() {
                   key={item.step}
                   className="p-6 sm:p-8 rounded-xl sm:rounded-2xl bg-white border border-sky-100 shadow-lg"
                 >
-                  <div className="text-4xl sm:text-5xl md:text-6xl font-bold text-primary/10 mb-3 sm:mb-4">
+                  <div className="text-4xl sm:text-5xl md:text-6xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent mb-3 sm:mb-4">
                     {item.step}
                   </div>
                   <h3 className="text-lg sm:text-xl font-bold text-text mb-2 sm:mb-3">
