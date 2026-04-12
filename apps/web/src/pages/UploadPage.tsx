@@ -177,7 +177,9 @@ function UploadPage() {
   const [showAllFrameText, setShowAllFrameText] = useState<boolean>(false);
   const [predictionPage, setPredictionPage] = useState<number>(1);
   const [selectedFrameModels, setSelectedFrameModels] = useState<string[]>([]);
-  const [multiModelPredictionPages, setMultiModelPredictionPages] = useState<Record<string, number>>({});
+  const [multiModelPredictionPages, setMultiModelPredictionPages] = useState<
+    Record<string, number>
+  >({});
 
   const formatSeconds = (seconds: number): string => {
     if (seconds < 60) {
@@ -1140,7 +1142,9 @@ function UploadPage() {
                               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-3">
                                 <p className="text-xs text-text-muted">
                                   Showing {rows.length === 0 ? 0 : startIndex + 1}-
-                                  {Math.min(startIndex + PREDICTION_FRAME_PAGE_SIZE, rows.length)} of {rows.length} filtered rows (page size: {PREDICTION_FRAME_PAGE_SIZE}).
+                                  {Math.min(startIndex + PREDICTION_FRAME_PAGE_SIZE, rows.length)}{" "}
+                                  of {rows.length} filtered rows (page size:{" "}
+                                  {PREDICTION_FRAME_PAGE_SIZE}).
                                 </p>
                                 <div className="flex items-center gap-2">
                                   <button
