@@ -10,6 +10,8 @@ from ..constants import CHATBOT_PROMPT
 
 logger = logging.getLogger(__name__)
 
+# Lock prevents concurrent process threads from loading the model twice during
+# the first request while initialization is still in progress.
 _MODEL_INIT_LOCK = Lock()
 _LOCAL_LLM_GENERATOR: "LocalLLMGenerator | None" = None
 
@@ -39,6 +41,8 @@ class LocalLLMGenerator:
                 role = str(item.get("role", "")).strip().lower()
                 content = str(item.get("content", "")).strip()
 
+            # Silently drop any history item that is malformed or has an
+            # unrecognised role rather than raising so callers stay simple.
             if role in {"user", "assistant", "system"} and content:
                 messages.append({"role": role, "content": content})
 
@@ -63,6 +67,8 @@ def _get_llm_generator() -> LocalLLMGenerator:
     if _LOCAL_LLM_GENERATOR is not None:
         return _LOCAL_LLM_GENERATOR
 
+    # Two-step check avoids taking the lock on hot paths after initialization,
+    # while still guaranteeing a single model instance under concurrent requests.
     with _MODEL_INIT_LOCK:
         if _LOCAL_LLM_GENERATOR is None:
             logger.info("Initializing local Qwen model for chatbot")
@@ -85,6 +91,8 @@ def _build_chat_payload(response_text: str) -> dict:
     except Exception:
         pass
 
+    # Keep plain-text responses usable when the model drifts from the expected
+    # JSON contract instead of failing the chat request.
     return {
         "response": response_text,
         "tool_results": [],
@@ -112,6 +120,8 @@ async def stream_chat_response(message: str, history: list):
     payload = _build_chat_payload(raw_response)
 
     response_text = payload["response"]
+    # Fixed 64-character chunk size simulates token-level streaming for the
+    # frontend SSE reader; the local model generates the full text at once.
     chunk_size = 64
 
     for index in range(0, len(response_text), chunk_size):

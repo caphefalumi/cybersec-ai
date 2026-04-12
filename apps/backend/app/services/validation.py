@@ -18,6 +18,7 @@ class URLInput(BaseModel):
     def validate_url(cls, v: str) -> str:
         if not v.startswith(("http://", "https://")):
             raise ValueError("URL must start with http:// or https://")
+        # 2048 chars matches the practical browser URL length limit.
         if len(v) > 2048:
             raise ValueError("URL too long (max 2048 characters)")
         return v
@@ -38,6 +39,8 @@ class TextInput(BaseModel):
     @classmethod
     def sanitize_text(cls, v: str) -> str:
         v = v.strip()
+        # These patterns indicate attempts to inject HTML/JS through the text
+        # analysis endpoint rather than submitting legitimate content.
         suspicious_patterns = ["<script", "javascript:", "onerror=", "onclick="]
         for pattern in suspicious_patterns:
             if pattern.lower() in v.lower():
@@ -48,6 +51,8 @@ class TextInput(BaseModel):
     @classmethod
     def validate_model_type(cls, value, info):
         _ = info
+        # Only distilbert is shipped for text inference; validation prevents
+        # callers from requesting unavailable model variants.
         if value is not None and value != "distilbert":
             raise ValueError("Only model_type 'distilbert' is supported for text prediction")
         return value

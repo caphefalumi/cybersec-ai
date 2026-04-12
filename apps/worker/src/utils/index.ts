@@ -17,6 +17,8 @@ export function safeTryParse<T>(str: string, fallback: T): T {
 }
 
 export function deserializePrediction(row: PredictionRow): Prediction {
+  // D1 stores JSON payloads as text; convert to objects so route handlers can
+  // read nested fields without repetitive parse guards.
   return {
     ...row,
     result_summary: safeTryParse(row.result_summary, {}),

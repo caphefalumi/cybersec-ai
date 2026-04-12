@@ -73,6 +73,8 @@ function extractAssistantPayload(
   const parsed = safeJsonParse(rawResponse);
 
   if (parsed && typeof parsed === "object") {
+    // Assistant responses are expected to be JSON but can fall back to plain
+    // markdown text, so preserve whichever shape arrives.
     const candidate = parsed as { response?: unknown; tool_results?: unknown };
     const extractedResponse =
       typeof candidate.response === "string" ? candidate.response : rawResponse;
@@ -110,6 +112,8 @@ function ChatbotPage() {
 
   useEffect(() => {
     if (textareaRef.current) {
+      // Reset then measure to support both growth and shrink; max height keeps
+      // the input dock stable while long prompts remain scrollable.
       textareaRef.current.style.height = "auto";
       textareaRef.current.style.height = Math.min(textareaRef.current.scrollHeight, 200) + "px";
     }
@@ -162,6 +166,8 @@ function ChatbotPage() {
   const handleMessageHoverLeave = useCallback(
     (messageId: string) => {
       clearHoverHideTimeout();
+      // Small delay prevents action buttons from flickering while moving the
+      // pointer between the bubble and the floating action menu.
       hoverHideTimeoutRef.current = window.setTimeout(() => {
         setHoveredMessageId((currentId) => (currentId === messageId ? null : currentId));
         hoverHideTimeoutRef.current = null;
@@ -179,6 +185,8 @@ function ChatbotPage() {
   const handlePaste = useCallback((e: React.ClipboardEvent) => {
     const pastedText = e.clipboardData.getData("text");
     if (/^https?:\/\//.test(pastedText)) {
+      // URL pastes are converted into explicit analysis prompts so the backend
+      // model takes the analysis path immediately.
       setInputValue(`Analyze this URL: ${pastedText}`);
       e.preventDefault();
     }
@@ -215,6 +223,8 @@ function ChatbotPage() {
       let toolResults: ToolResult[] = [];
 
       if (isAnalysisRequest) {
+        // Analysis flows usually return structured tool results at completion,
+        // so stream rendering is suppressed to avoid partial JSON on screen.
         // For analysis requests, wait for complete response without streaming
         await streamChatMessage(
           messageToSend,

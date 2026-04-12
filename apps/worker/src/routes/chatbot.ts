@@ -21,6 +21,8 @@ chatbot.post("/stream", async (c) => {
 
     let systemPrompt = CYBERSECURITY_SYSTEM_PROMPT;
     if (needsAnalysis) {
+      // Prompt is specialized at runtime so the model emits tool_results only
+      // when an analysis intent is detected.
       if (hasUrl) {
         const urlMatch = userMessage.match(/https?:\/\/[^\s]+/i);
         systemPrompt += `\n\nThe user is asking you to analyze this URL: ${urlMatch?.[0]}. You MUST respond with a JSON object containing tool_results and response fields as specified above.`;
@@ -71,6 +73,8 @@ chatbot.post("/stream", async (c) => {
                   });
                 }
               } catch {
+                // Keep non-JSON generations usable instead of failing the whole
+                // stream response contract.
                 finalData = JSON.stringify({
                   response: fullResponse,
                   tool_results: [],
@@ -87,6 +91,8 @@ chatbot.post("/stream", async (c) => {
             const chunk = decoder.decode(value, { stream: true });
             fullResponse += chunk;
 
+            // Stream incremental chunks as SSE so the web app can render token
+            // progress while retaining fullResponse for final JSON parse.
             const chunkData = JSON.stringify({ response: chunk, done: false });
             controller.enqueue(encoder.encode(`data: ${chunkData}\n\n`));
           }
@@ -146,7 +152,7 @@ chatbot.post("/", async (c) => {
         toolResults = parsed.tool_results;
         responseText = parsed.response;
       }
-    } catch {}
+    } catch { }
 
     return c.json({ response: responseText, tool_results: toolResults, sources: [] });
   } catch (error: unknown) {

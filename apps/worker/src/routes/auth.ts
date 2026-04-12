@@ -13,6 +13,8 @@ auth.post("/google", async (c) => {
     const { token: googleToken } = await c.req.json();
     if (!googleToken) return c.json({ error: "Missing token" }, 400);
 
+    // This route decodes Google JWT payload fields for identity extraction and
+    // assumes signature verification is handled by the upstream login flow.
     const payloadBase64 = googleToken.split(".")[1];
     const base64 = payloadBase64.replace(/-/g, "+").replace(/_/g, "/");
     const bytes = Uint8Array.from(atob(base64), (x) => x.charCodeAt(0));
@@ -55,6 +57,8 @@ auth.post("/google", async (c) => {
       user = (await getUserById(c.env.DB, userId)) as NonNullable<typeof user>;
     } else {
       avatarUrl = user.avatar_url || "";
+      // Migrate legacy external avatar URLs into R2-backed profile URLs so
+      // clients can use a single worker-hosted image path.
       if (avatarUrl && !avatarUrl.startsWith("/api/")) {
         const r2Url = await uploadToR2(avatarUrl);
         if (r2Url) {

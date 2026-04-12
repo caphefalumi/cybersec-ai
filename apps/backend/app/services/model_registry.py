@@ -46,6 +46,8 @@ class ModelRegistry:
         repo_root = Path(__file__).resolve().parents[4]
         notebook_url_models_dir = repo_root / "notebooks" / "url-detection"
 
+        # Keep notebook-exported artifacts as a fallback source so local model
+        # rebuilds can be consumed without copying files into app/models.
         self.model_search_dirs: list[Path] = [self.models_dir]
         if notebook_url_models_dir.exists() and notebook_url_models_dir != self.models_dir:
             self.model_search_dirs.append(notebook_url_models_dir)
@@ -83,6 +85,8 @@ class ModelRegistry:
                 with open(model_path, "rb") as f:
                     model = pickle.load(f)
             except Exception as pickle_error:
+                # Some notebook exports are serialized with joblib; retrying here
+                # keeps the registry tolerant to both serialization formats.
                 logger.warning(
                     "pickle.load failed for %s (%s). Retrying with joblib.load.",
                     model_path,

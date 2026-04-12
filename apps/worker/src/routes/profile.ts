@@ -37,6 +37,7 @@ profile.post("/avatar", async (c) => {
 
     const ext = mimeType.split("/")[1] || "png";
     const fileName = `avatar-${userId}-${Date.now()}.${ext}`;
+    // Public route serves objects by this prefix convention.
     const key = `avatars/${fileName}`;
     const body = await file.arrayBuffer();
 
@@ -74,6 +75,8 @@ profile.post("/avatar", async (c) => {
           .bind(userId, tokenEmail, tokenName, avatarUrl)
           .run();
       } catch (error) {
+        // Handle the race where another request creates the same user between
+        // SELECT and INSERT.
         if (error instanceof Error && error.message.includes("UNIQUE constraint failed")) {
           const updateAfterConflictResult = await c.env.DB.prepare(
             "UPDATE users SET avatar_url = ? WHERE id = ?",
@@ -94,6 +97,8 @@ profile.post("/avatar", async (c) => {
       .bind(userId)
       .first<{ avatar_url: string | null }>();
 
+    // Verify persistence before token re-issue so downstream JWT picture claim
+    // always matches database state.
     if (!persisted || persisted.avatar_url !== avatarUrl) {
       return c.json({ error: "Avatar uploaded but failed to persist profile avatar_url" }, 500);
     }

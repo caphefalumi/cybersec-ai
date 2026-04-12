@@ -6,6 +6,8 @@ const WORKER_URL =
 
 const resolveAvatarUrl = (picture: string | undefined | null): string | null => {
   if (!picture) return null;
+  // New tokens store avatar paths as worker-relative API routes, while older
+  // tokens can still carry absolute URLs.
   return picture.startsWith("/api/") ? `${WORKER_URL}${picture}` : picture;
 };
 
@@ -13,6 +15,8 @@ const resolveAvatarUrl = (picture: string | undefined | null): string | null => 
 import { Base64 } from "js-base64";
 
 const robustJwtDecode = (token: string) => {
+  // js-base64 avoids Unicode corruption that can happen with plain atob for
+  // non-ASCII payload claims.
   const base64Url = token.split(".")[1];
   const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
   return JSON.parse(Base64.decode(base64));
@@ -124,6 +128,8 @@ export default function DashboardLayout() {
       const fullUrl = `${import.meta.env.VITE_WORKER_URL || "https://cybersec-history-worker.dangduytoan13l.workers.dev"}${result.avatarUrl}`;
       setProfilePicture(fullUrl);
 
+      // Other screens read avatar from decoded token on mount, so reload keeps
+      // avatar state consistent without a shared auth store.
       // Force page reload to update all components with new JWT
       window.location.reload();
     } catch (error) {

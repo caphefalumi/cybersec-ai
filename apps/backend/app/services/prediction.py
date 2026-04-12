@@ -274,6 +274,8 @@ def calculate_url_similarity_index(src: str, tar: str) -> float:
 
     i = 0
     # Keep n fixed to the initial longer length, matching notebook behavior.
+    # Deleting mismatched chars from the longer token sequence emulates the
+    # reference implementation's gap handling during prefix comparison.
     while i < len(shorter) and i < len(longer):
         if shorter[i] == longer[i]:
             similarity_index += base_value + (50 * (n_longest - i)) / nsum
@@ -325,7 +327,8 @@ class PredictionService:
             repo_root / "notebooks" / "email-detection" / "phishing-mail-2-model" / "tfidf_vectorizer_dataset2.pkl"
         )
         self._load_url_char_probabilities()
-        # Load domain indexes for URLSimilarityIndex computation
+        # Domain indexes are loaded eagerly because URL similarity is invoked by
+        # multiple paths and should not incur first-request latency.
         self._domain_index_by_first_len = {}
         self._domain_index_by_len = {}
         self._load_domain_indexes()
@@ -629,6 +632,8 @@ class PredictionService:
         dedup_candidates = list(dict.fromkeys(candidates))
         candidate_set = set(dedup_candidates)
 
+        # Hard-cap similarity scoring to keep worst-case latency bounded on
+        # large domain indexes.
         if candidate_limit is not None and len(dedup_candidates) > candidate_limit:
             scored_pool = dedup_candidates[:candidate_limit]
         else:
@@ -636,6 +641,8 @@ class PredictionService:
 
         rescued: list[str] = []
         if candidate_limit is not None and len(dedup_candidates) > candidate_limit and rescue_cap > 0:
+            # Rescue prefix-aligned candidates from the trimmed tail so common
+            # phishing prefixes do not disappear when limits are applied.
             tail = dedup_candidates[candidate_limit:]
             prefix = src_norm[: min(max(1, rescue_prefix_len), len(src_norm))]
             rescued = [domain for domain in tail if domain.startswith(prefix)]
@@ -962,6 +969,8 @@ class PredictionService:
         if hasattr(model, "predict_proba"):
             prob_fraud_raw = np.asarray(model.predict_proba(X_input)[:, 1], dtype=float)
             predictions = (prob_fraud_raw >= threshold).astype(int)
+            # Temperature scaling is applied only to confidence presentation;
+            # decision thresholds still use raw probabilities.
             prob_fraud_for_confidence = self._temperature_scale_probabilities(
                 prob_fraud_raw,
                 self._CREDIT_CARD_CONFIDENCE_TEMPERATURE,

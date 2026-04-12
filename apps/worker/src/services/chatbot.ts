@@ -8,6 +8,8 @@ const SUSPICIOUS_URL_PATTERNS = [
   /bit\.ly|goo\.gl|tinyurl/i,
 ];
 
+// Weights are heuristic risk contributions used for quick triage, not a
+// calibrated probability model.
 const KEYWORD_WEIGHTS: Record<string, number> = {
   urgent: 0.15,
   verify: 0.15,
@@ -39,6 +41,8 @@ function extractUrlFeatures(url: string): number[] {
   const hasSuspicious = SUSPICIOUS_URL_PATTERNS[0].test(urlLower) ? 1 : 0;
   const hasIpPattern = /\d{3,}/.test(url) ? 1 : 0;
 
+  // The fixed-width feature vector shape is kept for compatibility with
+  // existing downstream consumers that expect index-based values.
   return [
     length,
     domainLength,
@@ -110,6 +114,7 @@ function extractTextFeatures(text: string): number[] {
 }
 
 function riskLevel(confidence: number): "low" | "medium" | "high" {
+  // Thresholds align with UI buckets to keep wording consistent across routes.
   if (confidence > 0.8) return "high";
   if (confidence > 0.5) return "medium";
   return "low";
@@ -128,6 +133,7 @@ export function analyzeUrl(url: string): UrlAnalysisResult {
   const domain = url.split("/")[2] || "";
   if ((domain.match(/\./g) || []).length > 3) score += 0.2;
 
+  // Score threshold is tuned for conservative warning behavior in chat flows.
   const isPhishing = score > 0.3;
   const confidence = Math.min(0.95, Math.max(0.5, score));
 
@@ -160,6 +166,8 @@ export function analyzeText(text: string, textType: string = "email"): TextAnaly
   const allCapsWords = text.match(/\b[A-Z]{3,}\b/g) || [];
   if (allCapsWords.length > 2) score += 0.1;
 
+  // Text analysis shares the same boundary so URL/text risk labels remain
+  // comparable when surfaced in the assistant UI.
   const isPhishing = score > 0.3;
   const confidence = Math.min(0.95, Math.max(0.5, score));
 

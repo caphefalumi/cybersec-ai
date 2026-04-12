@@ -10,6 +10,8 @@ import { openapiSpec } from "./openapi";
 
 const app = new Hono<{ Bindings: Env }>();
 
+// Allow any origin because the Worker is a public API consumed by a
+// separately-hosted SPA; credentials are controlled by JWT, not cookies.
 app.use(
   "*",
   cors({
@@ -21,6 +23,8 @@ app.use(
   }),
 );
 
+// Explicit OPTIONS handler to ensure preflight requests short-circuit before
+// reaching authenticated route handlers.
 app.options("*", () => {
   return new Response(null, { status: 204 });
 });
@@ -39,7 +43,8 @@ app.route("/api/profile", profileRoutes);
 app.route("/api/predictions", predictionRoutes);
 app.route("/api/chatbot", chatbotRoutes);
 
-// Swagger UI
+// Swagger UI served at /docs; the raw spec is at /openapi.json so external
+// tools like Postman can import it directly.
 app.get("/docs", swaggerUI({ url: "/openapi.json" }));
 app.get("/openapi.json", (c) => c.json(openapiSpec));
 

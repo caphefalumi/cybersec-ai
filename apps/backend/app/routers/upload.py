@@ -172,6 +172,8 @@ ROWS_TO_PREDICT_OPTIONS: dict[str, int | None] = {
 }
 
 UPLOAD_JOBS: dict[str, dict[str, Any]] = {}
+# Job state is intentionally in-memory for low overhead local processing and is
+# not durable across worker/process restarts.
 UPLOAD_JOBS_LOCK = Lock()
 
 
@@ -194,6 +196,8 @@ def _detect_url_column(df_columns: list[str]) -> str | None:
 
 
 def _detect_phishing_url_tree_schema(df_columns: list[str]) -> tuple[str, str]:
+    # Prefer engineered PhiUSIIL inputs when available so tree-model uploads do
+    # not need to regenerate features during request handling.
     if all(column in df_columns for column in PHIUSIIL_TREE_REQUIRED_COLUMNS):
         return "phiusiil_features", _detect_url_column(df_columns) or "URL"
 
@@ -224,6 +228,7 @@ def _normalize_actual_label_for_schema(value, schema_variant: str) -> int | None
         return 1
 
     if schema_variant == "phiusiil_features":
+        # PhiUSIIL labels are inverted compared with raw-url datasets.
         if text == "1":
             return 0
         if text == "0":
@@ -923,7 +928,8 @@ def _create_job(
     rows_available: int = 0,
 ) -> None:
     rows_total = min(rows_available, rows_to_predict_limit) if rows_to_predict_limit is not None else rows_available
-    # Calculate initial batches_total (will be recalculated by model builder with correct chunk size)
+    # Initial batch counts are provisional and will be replaced by task-specific
+    # builders once real chunk strategy is known.
     batches_total = max(1, (rows_total + CSV_CHUNK_SIZE - 1) // CSV_CHUNK_SIZE) if rows_total > 0 else 0
 
     with UPLOAD_JOBS_LOCK:
@@ -985,6 +991,8 @@ def _build_url_distilbert_async_result(
     header_df = pd.read_csv(file_path, nrows=0)
     column_names = header_df.columns.tolist()
 
+    # DistilBERT URL mode expects notebook-generated feature columns instead of
+    # deriving URLSimilarityIndex/char features on the fly.
     required_columns = ["URL", "URLSimilarityIndex", "IsHTTPS", "URLCharProb", "CharContinuationRate"]
     missing_columns = [col for col in required_columns if col not in column_names]
     if missing_columns:
@@ -1226,6 +1234,8 @@ def _build_url_tree_models_async_result(
         selected_columns.append(url_column)
 
     if schema_variant == "phishdataset_raw":
+        # Raw-url uploads reuse benchmark preprocessing to keep feature ordering
+        # consistent with the notebook training pipeline.
         dataset_for_benchmark = pd.read_csv(
             file_path,
             usecols=selected_columns,

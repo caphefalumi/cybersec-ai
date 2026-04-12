@@ -15,9 +15,12 @@ export async function verifyAuth(
   const token = authHeader.substring(7);
   try {
     const payload = (await verify(token, JWT_SECRET, "HS256")) as unknown as JwtPayload;
+    // Accept both sub and user_id to remain compatible with tokens issued by
+    // different versions of the auth route.
     const userId = (payload.sub || payload.user_id || "anonymous") as string;
     return { userId, payload };
   } catch {
+    // Callers treat null as unauthorized and return route-specific responses.
     return null;
   }
 }

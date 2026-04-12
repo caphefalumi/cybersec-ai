@@ -22,13 +22,15 @@ predictions.get("/", async (c) => {
   const endDate = c.req.query("end_date");
   const offset = (page - 1) * limit;
 
+  // Auth is optional for listing: unauthenticated callers receive no rows,
+  // authenticated callers receive only their own records.
   let user_id: string | null = null;
   const authHeader = c.req.header("authorization") || "";
   if (authHeader.startsWith("Bearer ")) {
     try {
       const verified = await verifyAuth(authHeader);
       user_id = verified?.userId ?? null;
-    } catch {}
+    } catch { }
   }
 
   let query = "SELECT * FROM predictions WHERE 1=1";
@@ -71,7 +73,7 @@ predictions.get("/:id", async (c) => {
     try {
       const verified = await verifyAuth(authHeader);
       user_id = verified?.userId ?? null;
-    } catch {}
+    } catch { }
   }
 
   const row = await c.env.DB.prepare("SELECT * FROM predictions WHERE id = ?")
@@ -134,22 +136,24 @@ predictions.post("/", async (c) => {
   const urlKey =
     input_type === "url"
       ? normalizeKeyValue(
-          readStringField(result_summary, "url") ?? readStringField(metadata, "url"),
-        )
+        readStringField(result_summary, "url") ?? readStringField(metadata, "url"),
+      )
       : null;
   const textKey =
     input_type === "text"
       ? normalizeKeyValue(
-          readStringField(result_summary, "text") ??
-            readStringField(result_summary, "text_preview") ??
-            readStringField(metadata, "text") ??
-            readStringField(metadata, "text_preview"),
-        )
+        readStringField(result_summary, "text") ??
+        readStringField(result_summary, "text_preview") ??
+        readStringField(metadata, "text") ??
+        readStringField(metadata, "text_preview"),
+      )
       : null;
 
   const findExisting = async (): Promise<PredictionRow | null> => {
     let existing: ExistingLookupRow | null = null;
     if (input_type === "url" && urlKey) {
+      // Check both result_summary and metadata because older writers stored
+      // canonical URL in different JSON fields.
       existing = await c.env.DB.prepare(
         `SELECT id FROM predictions WHERE user_id = ? AND input_type = 'url'
          AND LOWER(COALESCE(json_extract(result_summary, '$.url'), json_extract(metadata, '$.url'), '')) = ?
@@ -201,12 +205,16 @@ predictions.post("/", async (c) => {
       .run();
   } catch (error) {
     if (isUniqueConstraintError(error)) {
+      // Handle concurrent inserts for the same normalized key by returning the
+      // winner row instead of surfacing a duplicate-key error to clients.
       const dup = await findExisting();
       if (dup) return c.json(deserializePrediction(dup), 200);
     }
     throw error;
   }
 
+  // Retention policy is global per table and keeps newest records to cap D1
+  // growth without requiring scheduled cleanup.
   await c.env.DB.prepare(
     `DELETE FROM predictions WHERE id NOT IN (
        SELECT id FROM predictions ORDER BY timestamp DESC LIMIT ?

@@ -12,6 +12,8 @@ export const api: AxiosInstance = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
+// Worker endpoints are split from backend endpoints because history persistence
+// can remain available even when inference APIs are degraded.
 export const workerApi: AxiosInstance = axios.create({
   baseURL:
     import.meta.env.VITE_WORKER_URL || "https://cybersec-history-worker.dangduytoan13l.workers.dev",
@@ -44,6 +46,8 @@ function handleResponseError(
 
   if (error.response) {
     if (error.response.status === 401) {
+      // Keep auth recovery centralized in the interceptor so individual pages
+      // do not need to duplicate session-expiry routing.
       window.location.href = "/login";
       throw new Error("Session expired. Please sign in again.");
     }
@@ -90,6 +94,8 @@ export const uploadCSV = async (
   formData.append("file", file);
   formData.append("task_type", taskType);
   formData.append("model_type", normalizedModelTypes[0]);
+  // The backend accepts repeated model_types form fields and resolves them as
+  // a list; sending one comma-separated value would be parsed differently.
   normalizedModelTypes.forEach((modelType) => {
     formData.append("model_types", modelType);
   });
@@ -130,6 +136,7 @@ export interface UploadJobStatusResponse {
 export const getUploadJobStatus = async (jobId: string): Promise<UploadJobStatusResponse> => {
   const response = await api.get(`/api/upload/jobs/${jobId}`, {
     timeout: UPLOAD_JOB_STATUS_TIMEOUT_MS,
+    // Polling adds a timestamp to avoid intermediary caches serving stale job states.
     params: { _ts: Date.now() },
   });
   return response.data;
@@ -141,6 +148,8 @@ export const getUploadJobResult = async (jobId: string): Promise<UploadResponse>
   });
   const data: UploadResponse = response.data;
 
+  // Older responses may only expose metrics inside model_results, so the UI
+  // collapses to the first available metrics payload for summary cards/history.
   const modelResults = data.model_results ? Object.values(data.model_results) : [];
   const firstMetrics = data.metrics || modelResults.find((result) => result.metrics)?.metrics;
   const firstPredictionFrameRows =
@@ -282,6 +291,8 @@ export const streamChatMessage = async (
   const decoder = new TextDecoder();
   let buffer = "";
 
+  // SSE chunks can split JSON payloads mid-line, so keep a rolling tail and
+  // only parse complete lines that start with the SSE data prefix.
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;

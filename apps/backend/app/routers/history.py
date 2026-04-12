@@ -25,6 +25,7 @@ async def get_predictions(
     start_date: str | None = None,
     end_date: str | None = None,
 ):
+    # Cap limit server-side so clients cannot exhaust the Worker's D1 query budget.
     limit = min(100, max(1, limit))
     params = {"page": page, "limit": limit}
     if input_type:
@@ -39,6 +40,8 @@ async def get_predictions(
             response = await client.get(f"{settings.WORKER_URL}/api/predictions", params=params)
             if response.status_code == 200:
                 return response.json()
+            # Return an empty list rather than propagating a 5xx so the
+            # history page gracefully shows no data on Worker outages.
             return []
     except Exception as e:
         logger.error("Error fetching predictions: %s", e)

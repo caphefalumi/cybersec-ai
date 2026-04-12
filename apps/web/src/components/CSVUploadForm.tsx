@@ -29,6 +29,8 @@ const TASK_OPTIONS: Array<{ value: TaskType; label: string }> = [
   { value: "phishing_sms", label: "Detect Phishing SMS" },
 ];
 
+// Keep this map aligned with backend ALLOWED_MODELS_BY_TASK so users cannot
+// request unsupported task/model combinations from the UI.
 const MODEL_OPTIONS_BY_TASK: Record<TaskType, ModelOption[]> = {
   credit_card: [
     { value: "lightgbm", label: "LightGBM" },
@@ -64,6 +66,8 @@ const CSVUploadForm: React.FC<Props> = ({ onSuccess, onError }) => {
   const modelOptions = taskType ? MODEL_OPTIONS_BY_TASK[taskType] : [];
   const isDistilBertSelected = selectedModels.includes("distilbert");
   const selectedModelCount = Math.max(selectedModels.length, 1);
+  // Estimate is intentionally coarse and scales linearly with model count,
+  // because multi-model jobs execute as separate backend passes.
   const estimatedSeconds =
     rowsToPredict === "all" ? null : (Number(rowsToPredict) / 1000) * 15 * selectedModelCount;
 
@@ -164,6 +168,8 @@ const CSVUploadForm: React.FC<Props> = ({ onSuccess, onError }) => {
           onChange={(e: ChangeEvent<HTMLSelectElement>) => {
             const nextTaskType = e.target.value as TaskType | "";
             setTaskType(nextTaskType);
+            // Switching task invalidates previously selected models and row
+            // assumptions tied to the old task's model set.
             setSelectedModels([]);
             setRowsToPredict("all");
             setError("");

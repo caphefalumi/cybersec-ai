@@ -51,6 +51,8 @@ function formatModelLabel(modelType: string): string {
 }
 
 function applyPredictionFilter(rows: PredictionFrameRow[], predictionFilter: PredictionFilter) {
+  // "Unknown" actual labels come from unlabeled rows and should not affect
+  // correctness-specific views.
   if (predictionFilter === "correct") {
     return rows.filter((row) => row.Actual !== "Unknown" && row.is_correct);
   }
@@ -65,6 +67,8 @@ function normalizePredictionLabel(label?: string | null): "Legitimate" | "Fraud"
     return null;
   }
 
+  // Different model families return different label vocabularies, so map them
+  // to a shared binary label set for charts/tables.
   const normalized = label.trim().toLowerCase();
   if (
     normalized === "legitimate" ||
@@ -105,6 +109,8 @@ function normalizeDistributionData(chart?: DistributionChartPayload | null) {
     }
   });
 
+  // Some payloads omit labels but keep a two-value distribution in canonical
+  // order [legitimate, fraud].
   if (legitimateCount === 0 && fraudCount === 0 && values.length >= 2) {
     legitimateCount = Number(values[0] || 0);
     fraudCount = Number(values[1] || 0);
@@ -121,6 +127,7 @@ function normalizeConfusionMatrix(confusion?: ConfusionMatrixPayload | null) {
     return null;
   }
 
+  // Confusion matrix labels are not guaranteed to be returned in a fixed order.
   const labels = confusion.labels || [];
   const getLabelIndex = (target: "Legitimate" | "Fraud", fallbackIndex: number) => {
     const foundIndex = labels.findIndex((label) => normalizePredictionLabel(label) === target);
@@ -194,6 +201,8 @@ function UploadPage() {
     setJobError("");
 
     if (data.status === "queued" && data.job_id) {
+      // Reset prior results immediately so the UI reflects that a new background
+      // job has taken ownership of the screen state.
       setResult(null);
       setTotalAnalysisTimeSeconds(null);
       setJobStartedAtMs(Date.now());
@@ -280,6 +289,8 @@ function UploadPage() {
               resultError instanceof Error
                 ? resultError.message
                 : "Failed to retrieve final result.";
+            // Result retrieval can lag status completion briefly, so only stop
+            // polling for non-transient failures.
             const isTransientResultError =
               message.includes("timed out") ||
               message.includes("No response from server") ||
@@ -312,6 +323,8 @@ function UploadPage() {
 
         const message =
           error instanceof Error ? error.message : "Failed to poll upload job status.";
+        // Keep polling through transport/rate-limit turbulence instead of
+        // failing the whole job flow.
         const isTransientStatusError =
           message.includes("timed out") ||
           message.includes("No response from server") ||
@@ -337,6 +350,7 @@ function UploadPage() {
     poll();
 
     return () => {
+      // Prevent async poll branches from setting state after unmount or job swap.
       isCancelled = true;
       if (timeoutId) {
         window.clearTimeout(timeoutId);

@@ -32,6 +32,8 @@ def _build_url_response(input_data: URLInput, results: dict, elapsed_time: float
 
     risk_level = "low"
     if prediction == 1:
+        # Risk thresholds are intentionally tied to phishing probability rather
+        # than classifier label confidence so routing/UI can stay model-agnostic.
         risk_level = "high" if phishing_prob >= 0.8 else "medium" if phishing_prob >= 0.6 else "low"
 
     return {
@@ -60,6 +62,8 @@ def _build_text_response(input_data: TextInput, results: dict, elapsed_time: flo
     prob_fraud = results.get("prob_fraud_scores", [confidence if prediction == 1 else 1 - confidence])[0]
     prob_legitimate = results.get("prob_legitimate_scores", [1 - prob_fraud])[0]
     risk_level = "high" if prediction == 1 and prob_fraud >= 0.8 else "medium" if prediction == 1 else "low"
+    # Text previews are capped for history payloads to avoid storing full raw
+    # messages in every response body.
     text_display = input_data.text[:200] + "..." if len(input_data.text) > 200 else input_data.text
 
     return {
@@ -69,6 +73,7 @@ def _build_text_response(input_data: TextInput, results: dict, elapsed_time: flo
         "prediction": prediction,
         "label": label,
         "confidence_score": confidence,
+        # Duplicate field kept for backward-compat with older frontend consumers.
         "confidence": confidence,
         "is_phishing": prediction == 1,
         "prob_fraud": prob_fraud,

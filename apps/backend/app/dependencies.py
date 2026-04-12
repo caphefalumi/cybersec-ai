@@ -25,11 +25,16 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Rate-limiting state
 # ---------------------------------------------------------------------------
+# In-memory store mapping client IP to (request_count, window_start_time).
+# This is intentionally process-local and resets on restart, which is
+# acceptable for a single-process dev/staging server.
 _rate_limit_storage: dict[str, tuple[int, float]] = defaultdict(lambda: (0, time.time()))
 
 
 def get_client_ip(request: Request) -> str:
     """Extract client IP from request, respecting X-Forwarded-For."""
+    # Prefer the first address in X-Forwarded-For so reverse proxies and
+    # load-balancers report the originating client IP rather than their own.
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
         return forwarded.split(",")[0].strip()
@@ -48,6 +53,7 @@ def check_rate_limit(request: Request) -> JSONResponse | None:
 
     request_count, window_start = _rate_limit_storage[client_ip]
 
+    # Slide the window forward when the configured interval has elapsed.
     if current_time - window_start > settings.RATE_LIMIT_WINDOW:
         request_count = 0
         window_start = current_time
