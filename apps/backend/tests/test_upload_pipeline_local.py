@@ -521,10 +521,12 @@ def test_csv_upload_async_credit_card_multi_model_pipeline_local() -> None:
             if model_type == "xgboost":
                 predictions = [0 for _ in range(row_count)]
                 confidence_scores = [0.71 for _ in range(row_count)]
+                prob_fraud_scores = [0.29 for _ in range(row_count)]
                 model_used = "credit_card_1"
             elif model_type == "lightgbm":
                 predictions = [1 for _ in range(row_count)]
                 confidence_scores = [0.83 for _ in range(row_count)]
+                prob_fraud_scores = [0.83 for _ in range(row_count)]
                 model_used = "credit_card_2"
             else:
                 raise ValueError(f"Unexpected model_type: {model_type}")
@@ -533,6 +535,8 @@ def test_csv_upload_async_credit_card_multi_model_pipeline_local() -> None:
                 "predictions": predictions,
                 "labels": ["Fraud" if value == 1 else "Legitimate" for value in predictions],
                 "confidence_scores": confidence_scores,
+                "prob_fraud_scores": prob_fraud_scores,
+                "prob_legitimate_scores": [1.0 - score for score in prob_fraud_scores],
                 "uncertain_flags": [False for _ in predictions],
                 "model_used": model_used,
             }
@@ -615,6 +619,8 @@ def test_csv_upload_async_credit_card_cr_line_endings_pipeline_local() -> None:
                 "predictions": predictions,
                 "labels": ["Legitimate" for _ in predictions],
                 "confidence_scores": [0.73 for _ in predictions],
+                "prob_fraud_scores": [0.27 for _ in predictions],
+                "prob_legitimate_scores": [0.73 for _ in predictions],
                 "uncertain_flags": [False for _ in predictions],
                 "model_used": "credit_card_1",
             }
@@ -651,3 +657,88 @@ def test_csv_upload_async_credit_card_cr_line_endings_pipeline_local() -> None:
         assert result_payload["rows_available"] == 3
         assert result_payload["rows_predicted"] == 3
         assert len(result_payload["prediction_frame"]) == 3
+
+
+def test_csv_upload_async_credit_card_auc_uses_prob_fraud_scores() -> None:
+    client = TestClient(app)
+
+    csv_content = "\n".join(
+        [
+            "id,amount,label",
+            "1,10.5,0",
+            "2,33.2,1",
+            "3,0.5,0",
+            "4,50.1,1",
+        ]
+    )
+    files = {
+        "file": ("credit-card-auc-regression.csv", BytesIO(csv_content.encode("utf-8")), "text/csv")
+    }
+    data = {
+        "task_type": "credit_card",
+        "model_type": "xgboost",
+        "rows_to_predict": "all",
+    }
+
+    class _FakeCreditCardAucService:
+        def predict_csv(self, df, model_type="xgboost", threshold_override=None, use_bundle_threshold=True):
+            _ = model_type
+            _ = threshold_override
+            _ = use_bundle_threshold
+
+            row_count = len(df)
+            base_predictions = [0, 1, 0, 1]
+            base_prob_fraud_scores = [0.05, 0.95, 0.10, 0.90]
+
+            predictions = [base_predictions[idx % len(base_predictions)] for idx in range(row_count)]
+            prob_fraud_scores = [base_prob_fraud_scores[idx % len(base_prob_fraud_scores)] for idx in range(row_count)]
+
+            # Deliberately make confidence non-discriminative to prove AUC uses prob_fraud_scores.
+            confidence_scores = [0.99 for _ in range(row_count)]
+
+            return {
+                "predictions": predictions,
+                "labels": ["Fraud" if value == 1 else "Legitimate" for value in predictions],
+                "confidence_scores": confidence_scores,
+                "prob_fraud_scores": prob_fraud_scores,
+                "prob_legitimate_scores": [1.0 - score for score in prob_fraud_scores],
+                "uncertain_flags": [False for _ in predictions],
+                "model_used": "credit_card_1",
+            }
+
+    with patch("app.services.prediction.get_prediction_service", return_value=_FakeCreditCardAucService()):
+        upload_response = client.post("/api/upload", data=data, files=files)
+        assert upload_response.status_code == 202
+
+        payload = upload_response.json()
+        assert payload["status"] == "queued"
+        assert payload["job_id"]
+
+        job_id = payload["job_id"]
+
+        status_payload = None
+        for _ in range(40):
+            status_response = client.get(f"/api/upload/jobs/{job_id}")
+            assert status_response.status_code == 200
+            status_payload = status_response.json()
+
+            if status_payload["status"] in {"completed", "failed"}:
+                break
+            time.sleep(0.1)
+
+        assert status_payload is not None
+        assert status_payload["status"] == "completed", status_payload
+
+        result_response = client.get(f"/api/upload/jobs/{job_id}/result")
+        assert result_response.status_code == 200
+
+        result_payload = result_response.json()
+        assert result_payload["status"] == "success"
+        assert result_payload["task_type"] == "credit_card"
+
+        metrics = result_payload["metrics"]
+        assert metrics["accuracy"] == 1.0
+        assert metrics["precision"] == 1.0
+        assert metrics["recall"] == 1.0
+        assert metrics["f1_score"] == 1.0
+        assert metrics["auc_score"] == 1.0

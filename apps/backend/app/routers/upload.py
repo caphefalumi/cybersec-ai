@@ -1680,6 +1680,28 @@ def _build_credit_card_async_result(
         resolved_model_used = str(inference_result.get("model_used", model_type))
         predicted_binary = [int(value) for value in inference_result["predictions"]]
         confidence_scores = [float(value) for value in inference_result["confidence_scores"]]
+        prob_fraud_scores_raw = inference_result.get("prob_fraud_scores")
+
+        if isinstance(prob_fraud_scores_raw, list):
+            prob_fraud_scores = [float(value) for value in prob_fraud_scores_raw]
+        else:
+            # Backward-compatibility for older test doubles that only provide class confidence.
+            prob_fraud_scores = [
+                confidence if prediction == 1 else (1.0 - confidence)
+                for prediction, confidence in zip(predicted_binary, confidence_scores, strict=False)
+            ]
+
+        if len(confidence_scores) != len(predicted_binary):
+            raise ValueError(
+                "Credit-card inference returned mismatched prediction and confidence lengths: "
+                f"predictions={len(predicted_binary)}, confidence_scores={len(confidence_scores)}"
+            )
+
+        if len(prob_fraud_scores) != len(predicted_binary):
+            raise ValueError(
+                "Credit-card inference returned mismatched prediction and fraud-probability lengths: "
+                f"predictions={len(predicted_binary)}, prob_fraud_scores={len(prob_fraud_scores)}"
+            )
 
         if label_column:
             actual_binary: list[int | None] = []
@@ -1692,7 +1714,7 @@ def _build_credit_card_async_result(
                     continue
                 labeled_count += 1
                 auc_targets.append(actual)
-                auc_scores.append(confidence_scores[idx])
+                auc_scores.append(prob_fraud_scores[idx])
         else:
             actual_binary = [None] * len(predicted_binary)
 
@@ -1754,7 +1776,14 @@ def _build_credit_card_async_result(
     f1_score = (2 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
 
     auc_score = None
-    if len(set(auc_targets)) == 2:
+    if len(auc_targets) != len(auc_scores):
+        logger.warning(
+            "Skipping credit-card AUC computation because target/score lengths differ: "
+            "targets=%d, scores=%d",
+            len(auc_targets),
+            len(auc_scores),
+        )
+    elif len(set(auc_targets)) == 2:
         try:
             auc_score = round(float(roc_auc_score(auc_targets, auc_scores)), 6)
         except Exception:

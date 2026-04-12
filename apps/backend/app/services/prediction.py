@@ -1006,6 +1006,8 @@ class PredictionService:
             prob_fraud_for_confidence = prob_fraud_raw
 
         labels = ["Fraud" if p == 1 else "Legitimate" for p in predictions]
+        prob_fraud_scores = prob_fraud_raw.astype(float).tolist()
+        prob_legitimate_scores = (1.0 - prob_fraud_raw).astype(float).tolist()
         prob_legitimate = 1.0 - prob_fraud_for_confidence
         confidence_scores = (
             np.where(predictions == 1, prob_fraud_for_confidence, prob_legitimate).astype(float).tolist()
@@ -1021,6 +1023,8 @@ class PredictionService:
         return {
             "predictions": predictions.tolist(),
             "labels": labels,
+            "prob_fraud_scores": prob_fraud_scores,
+            "prob_legitimate_scores": prob_legitimate_scores,
             "confidence_scores": confidence_scores,
             "uncertain_flags": uncertain_flags,
             "model_used": model_name,
