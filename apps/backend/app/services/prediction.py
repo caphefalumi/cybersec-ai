@@ -862,7 +862,6 @@ class PredictionService:
         csv_model_candidates = {
             "xgboost": ["credit_card_1"],
             "lightgbm": ["credit_card_2"],
-            # "random_forest": ["credit_card_2"],
         }
 
         model_candidates = csv_model_candidates.get(model_type)
